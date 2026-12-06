@@ -27,6 +27,7 @@ class AnswersAbilities {
 		$this->register_update();
 		$this->register_delete();
 		$this->register_query();
+		$this->register_ask_site();
 	}
 
 	private function register_list(): void {
@@ -38,10 +39,10 @@ class AnswersAbilities {
 				$answers = ( new AnswerRepository() )->get_all();
 				return array_map( fn( $a ) => $this->resolve( $a ), $answers );
 			},
-			'permission_callback' => [ AbilityPermissions::class, 'can_write' ],
+			'permission_callback' => [ AbilityPermissions::class, 'can_read' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => true, 'destructive' => false, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => AbilityMcpMeta::public_exposure_enabled(), 'type' => 'tool' ],
 			],
 		] );
 	}
@@ -64,10 +65,10 @@ class AnswersAbilities {
 				}
 				return $this->resolve( $answer );
 			},
-			'permission_callback' => [ AbilityPermissions::class, 'can_write' ],
+			'permission_callback' => [ AbilityPermissions::class, 'can_read' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => true, 'destructive' => false, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => AbilityMcpMeta::public_exposure_enabled(), 'type' => 'tool' ],
 			],
 		] );
 	}
@@ -115,7 +116,7 @@ class AnswersAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_write' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => false, 'destructive' => false, 'idempotent' => false ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => false, 'type' => 'tool' ],
 			],
 		] );
 	}
@@ -160,7 +161,7 @@ class AnswersAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_write' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => false, 'destructive' => false, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => false, 'type' => 'tool' ],
 			],
 		] );
 	}
@@ -192,7 +193,7 @@ class AnswersAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_delete' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => false, 'destructive' => true, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => false, 'type' => 'tool' ],
 			],
 		] );
 	}
@@ -211,29 +212,65 @@ class AnswersAbilities {
 				],
 			],
 			'execute_callback'    => function ( array $input ): array {
-				$query = sanitize_text_field( $input['query'] ?? '' );
-				if ( '' === $query ) {
-					throw new \InvalidArgumentException( 'query is required.' );
-				}
-
-				$result = ( new AnswerEngine() )->query(
-					$query,
-					(int) ( $input['service']  ?? 0 ),
-					(int) ( $input['location'] ?? 0 )
-				);
-
-				if ( null === $result ) {
-					AbilityRegistry::throwQueryNotFound( $query );
-				}
-
-				return $result;
+				return $this->run_answer_query( $input );
 			},
 			'permission_callback' => [ AbilityPermissions::class, 'can_query_answers' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => true, 'destructive' => false, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => AbilityMcpMeta::public_exposure_enabled(), 'type' => 'tool' ],
 			],
 		] );
+	}
+
+	private function register_ask_site(): void {
+		if ( ! Features::answers_enabled() ) {
+			return;
+		}
+
+		AbilityRegistry::register( 'ai-layer/ask-site', [
+			'label'       => 'Ask Site',
+			'description' => 'Ask this business a natural-language question. Returns a grounded answer from AI Layer structured data (services, FAQs, locations, proof, and actions).',
+			'input_schema' => [
+				'type'       => 'object',
+				'required'   => [ 'query' ],
+				'properties' => [
+					'query'    => [ 'type' => 'string', 'description' => 'The natural-language question.' ],
+					'service'  => [ 'type' => 'integer', 'description' => 'Optional service ID hint.' ],
+					'location' => [ 'type' => 'integer', 'description' => 'Optional location ID hint.' ],
+				],
+			],
+			'execute_callback'    => function ( array $input ): array {
+				return $this->run_answer_query( $input );
+			},
+			'permission_callback' => [ AbilityPermissions::class, 'can_query_answers' ],
+			'meta' => [
+				'annotations' => [ 'readonly' => true, 'destructive' => false, 'idempotent' => true ],
+				'mcp'         => [ 'public' => AbilityMcpMeta::public_exposure_enabled(), 'type' => 'tool' ],
+			],
+		] );
+	}
+
+	/**
+	 * @param array<string, mixed> $input
+	 * @return array<string, mixed>
+	 */
+	private function run_answer_query( array $input ): array {
+		$query = sanitize_text_field( $input['query'] ?? '' );
+		if ( '' === $query ) {
+			throw new \InvalidArgumentException( 'query is required.' );
+		}
+
+		$result = ( new AnswerEngine() )->query(
+			$query,
+			(int) ( $input['service']  ?? 0 ),
+			(int) ( $input['location'] ?? 0 )
+		);
+
+		if ( null === $result ) {
+			AbilityRegistry::throwQueryNotFound( $query );
+		}
+
+		return $result;
 	}
 
 	// ------------------------------------------------------------------

@@ -11,9 +11,7 @@ declare(strict_types=1);
 
 namespace WPAIL\Admin;
 
-use WPAIL\Discovery\KnowledgePage;
-use WPAIL\WellKnown\AiLayerController;
-use WPAIL\LLMsTxt\LLMsTxtController;
+use WPAIL\Support\McpAdapter;
 
 class SettingsPage {
 
@@ -42,7 +40,18 @@ class SettingsPage {
 	const SETTING_KNOWLEDGE_PAGE_ENABLED   = 'knowledge_page_enabled';
 	const SETTING_KNOWLEDGE_PAGE_NOINDEX   = 'knowledge_page_noindex';
 	const DEFAULT_KNOWLEDGE_PAGE_NOINDEX   = true;
-	const SETTING_SITEMAP_ENABLED          = 'sitemap_enabled';
+	const SETTING_SITEMAP_ENABLED              = 'sitemap_enabled';
+	const SETTING_MCP_PUBLIC_TOOLS_ENABLED     = 'mcp_public_tools_enabled';
+	const SETTING_MCP_ARD_ENABLED              = 'mcp_ard_enabled';
+	const SETTING_NLWEB_ASK_ENABLED            = 'nlweb_ask_enabled';
+	const SETTING_AGENT_SKILLS_ENABLED         = 'agent_skills_enabled';
+	const SETTING_WEBMCP_ENABLED               = 'webmcp_enabled';
+	const SETTING_WEBMCP_ACTION_ID             = 'webmcp_action_id';
+	const SETTING_CONTENT_USAGE_ENABLED        = 'content_usage_enabled';
+	const SETTING_AGENT_SEARCH_ENABLED         = 'agent_search_enabled';
+	const SETTING_AGENT_SEARCH_META_ENABLED    = 'agent_search_meta_enabled';
+	const SETTING_AGENT_SEARCH_INCLUDE_PAGES   = 'agent_search_include_pages';
+	const SETTING_AGENT_SEARCH_DEFAULT_LIMIT   = 'agent_search_default_limit';
 
 	// Data management.
 	const SETTING_DELETE_ON_UNINSTALL         = 'delete_data_on_uninstall';
@@ -67,6 +76,47 @@ class SettingsPage {
 		return $settings[ $key ] ?? $default;
 	}
 
+	public static function mcp_public_tools_default_enabled(): bool {
+		return McpAdapter::is_available();
+	}
+
+	public static function mcp_ard_default_enabled(): bool {
+		return McpAdapter::is_available();
+	}
+
+	public static function is_mcp_public_tools_enabled(): bool {
+		return (bool) self::get(
+			self::SETTING_MCP_PUBLIC_TOOLS_ENABLED,
+			self::mcp_public_tools_default_enabled()
+		);
+	}
+
+	public static function is_mcp_ard_enabled(): bool {
+		return (bool) self::get(
+			self::SETTING_MCP_ARD_ENABLED,
+			self::mcp_ard_default_enabled()
+		);
+	}
+
+	/**
+	 * Recommended setup item: N/A when MCP Adapter is not active; otherwise requires the toggle on.
+	 */
+	public static function is_mcp_public_tools_setup_complete(): bool {
+		if ( ! McpAdapter::is_available() ) {
+			return true;
+		}
+
+		return self::is_mcp_public_tools_enabled();
+	}
+
+	public static function is_mcp_ard_setup_complete(): bool {
+		if ( ! McpAdapter::is_available() ) {
+			return true;
+		}
+
+		return self::is_mcp_ard_enabled();
+	}
+
 	public function handle_save(): void {
 		if ( ! isset( $_POST[ self::NONCE_NAME ] ) ) {
 			return;
@@ -86,13 +136,19 @@ class SettingsPage {
 		}
 
 		$faq_pages_mode_raw = sanitize_text_field( wp_unslash( $_POST[ self::SETTING_SCHEMA_FAQ_PAGES_MODE ] ?? '' ) );
-		$ai_discovery_raw   = sanitize_text_field( wp_unslash( $_POST[ self::SETTING_AI_DISCOVERY_MODE ] ?? '' ) );
 
 		$service_slug_raw  = isset( $_POST[ self::SETTING_SERVICE_SLUG ] ) ? wp_unslash( $_POST[ self::SETTING_SERVICE_SLUG ] ) : '';
 		$location_slug_raw = isset( $_POST[ self::SETTING_LOCATION_SLUG ] ) ? wp_unslash( $_POST[ self::SETTING_LOCATION_SLUG ] ) : '';
 		$faq_slug_raw      = isset( $_POST[ self::SETTING_FAQ_SLUG ] ) ? wp_unslash( $_POST[ self::SETTING_FAQ_SLUG ] ) : '';
 		$proof_slug_raw    = isset( $_POST[ self::SETTING_PROOF_SLUG ] ) ? wp_unslash( $_POST[ self::SETTING_PROOF_SLUG ] ) : '';
 		$retention_raw     = isset( $_POST[ self::SETTING_ANALYTICS_RETENTION_DAYS ] ) ? wp_unslash( $_POST[ self::SETTING_ANALYTICS_RETENTION_DAYS ] ) : '';
+
+		$existing_settings = get_option( WPAIL_OPT_SETTINGS, [] );
+		if ( ! is_array( $existing_settings ) ) {
+			$existing_settings = [];
+		}
+
+		$discovery_patch    = DiscoverySettingsView::patch_settings_from_post( (array) wp_unslash( $_POST ), $existing_settings, false );
 
 		$settings = [
 			self::SETTING_SCHEMA_ENABLED        => isset( $_POST[ self::SETTING_SCHEMA_ENABLED ] ),
@@ -112,19 +168,11 @@ class SettingsPage {
 			self::SETTING_FAQ_SLUG              => self::sanitize_rewrite_slug( (string) $faq_slug_raw, 'faqs' ),
 			self::SETTING_PROOF_PUBLIC          => isset( $_POST[ self::SETTING_PROOF_PUBLIC ] ),
 			self::SETTING_PROOF_SLUG            => self::sanitize_rewrite_slug( (string) $proof_slug_raw, 'proof' ),
-			self::SETTING_AI_DISCOVERY_MODE     => in_array( $ai_discovery_raw, [ self::AI_DISCOVERY_WELL_KNOWN, self::AI_DISCOVERY_LLMSTXT ], true )
-				? $ai_discovery_raw
-				: self::AI_DISCOVERY_WELL_KNOWN,
-			self::SETTING_HEAD_LINKS_ENABLED         => isset( $_POST[ self::SETTING_HEAD_LINKS_ENABLED ] ),
-			self::SETTING_ROBOTS_INJECTION_ENABLED   => isset( $_POST[ self::SETTING_ROBOTS_INJECTION_ENABLED ] ),
-			self::SETTING_HTTP_HEADERS_ENABLED       => isset( $_POST[ self::SETTING_HTTP_HEADERS_ENABLED ] ),
-			self::SETTING_AI_LAYER_PAGE_ENABLED      => isset( $_POST[ self::SETTING_AI_LAYER_PAGE_ENABLED ] ),
-			self::SETTING_KNOWLEDGE_PAGE_ENABLED     => isset( $_POST[ self::SETTING_KNOWLEDGE_PAGE_ENABLED ] ),
-			self::SETTING_KNOWLEDGE_PAGE_NOINDEX     => isset( $_POST[ self::SETTING_KNOWLEDGE_PAGE_NOINDEX ] ),
-			self::SETTING_SITEMAP_ENABLED            => isset( $_POST[ self::SETTING_SITEMAP_ENABLED ] ),
 			self::SETTING_DELETE_ON_UNINSTALL        => isset( $_POST[ self::SETTING_DELETE_ON_UNINSTALL ] ),
 			self::SETTING_ANALYTICS_RETENTION_DAYS  => self::sanitize_retention_days( (string) $retention_raw ),
 		];
+
+		$settings = array_merge( $settings, $discovery_patch );
 
 		update_option( WPAIL_OPT_SETTINGS, $settings );
 
@@ -132,10 +180,7 @@ class SettingsPage {
 		// the new visibility settings and the rules will be regenerated cleanly.
 		set_transient( 'wpail_flush_rewrite', true, MINUTE_IN_SECONDS );
 
-		// Settings that affect discovery output — invalidate both caches.
-		AiLayerController::flush_cache();
-		LLMsTxtController::flush_cache();
-		KnowledgePage::flush_cache();
+		DiscoverySettingsView::flush_discovery_caches( true );
 
 		add_action( 'admin_notices', function (): void {
 			echo '<div class="notice notice-success is-dismissible"><p>';
@@ -157,15 +202,6 @@ class SettingsPage {
 		$cache_ttl           = (int) self::get( self::SETTING_ENDPOINT_CACHE_TTL, 0 );
 		$products_enabled    = (bool) self::get( self::SETTING_PRODUCTS_ENABLED, false );
 		$has_woocommerce     = class_exists( 'WooCommerce' );
-		$ai_discovery_mode   = (string) self::get( self::SETTING_AI_DISCOVERY_MODE, self::AI_DISCOVERY_WELL_KNOWN );
-		$head_links_enabled  = (bool) self::get( self::SETTING_HEAD_LINKS_ENABLED, true );
-
-		$robots_injection    = (bool) self::get( self::SETTING_ROBOTS_INJECTION_ENABLED, true );
-		$http_headers        = (bool) self::get( self::SETTING_HTTP_HEADERS_ENABLED, true );
-		$ai_layer_page       = (bool) self::get( self::SETTING_AI_LAYER_PAGE_ENABLED, true );
-		$knowledge_page      = (bool) self::get( self::SETTING_KNOWLEDGE_PAGE_ENABLED, true );
-		$knowledge_noindex   = (bool) self::get( self::SETTING_KNOWLEDGE_PAGE_NOINDEX, self::DEFAULT_KNOWLEDGE_PAGE_NOINDEX );
-		$sitemap_enabled     = (bool) self::get( self::SETTING_SITEMAP_ENABLED, true );
 
 		$service_public      = (bool) self::get( self::SETTING_SERVICE_PUBLIC, false );
 		$service_slug        = (string) self::get( self::SETTING_SERVICE_SLUG, 'services' );
@@ -346,170 +382,9 @@ class SettingsPage {
 				<p class="description" style="margin-bottom:12px;">
 					<?php esc_html_e( 'Controls how AI systems and agents discover your AI Layer endpoints, knowledge page, and discovery files. This affects /.well-known/ai-layer, /ai-layer/knowledge, and the endpoints section of /llms.txt.', 'ai-layer' ); ?>
 				</p>
+				<?php DiscoverySettingsView::render_badge_legend(); ?>
 				<table class="form-table" role="presentation">
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Endpoint discovery mode', 'ai-layer' ); ?></th>
-						<td>
-							<fieldset>
-								<label style="display:block; margin-bottom:12px;">
-									<input type="radio"
-									       name="<?php echo esc_attr( self::SETTING_AI_DISCOVERY_MODE ); ?>"
-									       value="<?php echo esc_attr( self::AI_DISCOVERY_WELL_KNOWN ); ?>"
-									       <?php checked( $ai_discovery_mode, self::AI_DISCOVERY_WELL_KNOWN ); ?>>
-									<strong><?php esc_html_e( '/.well-known/ai-layer — recommended', 'ai-layer' ); ?></strong>
-									<span class="description" style="display:block; margin-left:22px; margin-top:3px;">
-										<?php
-										printf(
-											/* translators: %s: well-known URL */
-											esc_html__( 'Endpoints defined as machine-readable JSON at %s — the single source of truth. /llms.txt links to it. Best for agents and tools that query the discovery document directly.', 'ai-layer' ),
-											'<code>' . esc_html( home_url( '/.well-known/ai-layer' ) ) . '</code>'
-										);
-										?>
-									</span>
-								</label>
-								<label style="display:block;">
-									<input type="radio"
-									       name="<?php echo esc_attr( self::SETTING_AI_DISCOVERY_MODE ); ?>"
-									       value="<?php echo esc_attr( self::AI_DISCOVERY_LLMSTXT ); ?>"
-									       <?php checked( $ai_discovery_mode, self::AI_DISCOVERY_LLMSTXT ); ?>>
-									<strong><?php esc_html_e( '/llms.txt only', 'ai-layer' ); ?></strong>
-									<span class="description" style="display:block; margin-left:22px; margin-top:3px;">
-										<?php esc_html_e( 'Endpoints listed directly in /llms.txt. /.well-known/ai-layer returns 404. Use this if you prefer a single plain-text discovery file.', 'ai-layer' ); ?>
-									</span>
-								</label>
-							</fieldset>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Discovery link tags', 'ai-layer' ); ?></th>
-						<td>
-							<label>
-								<input type="checkbox"
-								       name="<?php echo esc_attr( self::SETTING_HEAD_LINKS_ENABLED ); ?>"
-								       value="1"
-								       <?php checked( $head_links_enabled ); ?>>
-								<?php esc_html_e( 'Output AI discovery', 'ai-layer' ); ?>
-								<code>&lt;link&gt;</code>
-								<?php esc_html_e( 'tags in every page', 'ai-layer' ); ?>
-								<code>&lt;head&gt;</code>
-							</label>
-							<p class="description">
-								<?php esc_html_e( 'Signals to AI crawlers and agents where to find machine-readable business data. Outputs link tags for /.well-known/ai-layer (when active), /ai-layer/knowledge (when enabled), and /llms.txt (when enabled). Enabled by default.', 'ai-layer' ); ?>
-							</p>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'robots.txt injection', 'ai-layer' ); ?></th>
-						<td>
-							<label>
-								<input type="checkbox"
-								       name="<?php echo esc_attr( self::SETTING_ROBOTS_INJECTION_ENABLED ); ?>"
-								       value="1"
-								       <?php checked( $robots_injection ); ?>>
-								<?php esc_html_e( 'Add AI Layer discovery directives to robots.txt', 'ai-layer' ); ?>
-							</label>
-							<p class="description">
-								<?php esc_html_e( 'Appends AI-Layer:, AI-Layer-Manifest:, AI-Layer-OpenAPI:, and AI-Layer-Knowledge: directives to the dynamically generated robots.txt. Does not modify any physical file.', 'ai-layer' ); ?>
-							</p>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'HTTP discovery headers', 'ai-layer' ); ?></th>
-						<td>
-							<label>
-								<input type="checkbox"
-								       name="<?php echo esc_attr( self::SETTING_HTTP_HEADERS_ENABLED ); ?>"
-								       value="1"
-								       <?php checked( $http_headers ); ?>>
-								<?php esc_html_e( 'Output Link and X-AI-Layer headers on every frontend response', 'ai-layer' ); ?>
-							</label>
-							<p class="description">
-								<?php
-								printf(
-									/* translators: %s: header examples */
-									esc_html__( 'Injects %s headers pointing to the manifest and OpenAPI spec. Allows agents to discover AI Layer without parsing HTML.', 'ai-layer' ),
-									'<code>Link: rel="service"</code>, <code>Link: rel="service-desc"</code>, <code>X-AI-Layer</code>'
-								);
-								?>
-							</p>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( '/ai-layer discovery page', 'ai-layer' ); ?></th>
-						<td>
-							<label>
-								<input type="checkbox"
-								       name="<?php echo esc_attr( self::SETTING_AI_LAYER_PAGE_ENABLED ); ?>"
-								       value="1"
-								       <?php checked( $ai_layer_page ); ?>>
-								<?php esc_html_e( 'Enable the /ai-layer and /ai-layer.md discovery pages', 'ai-layer' ); ?>
-							</label>
-							<p class="description">
-								<?php
-								printf(
-									/* translators: 1: /ai-layer URL, 2: /ai-layer.md URL */
-									esc_html__( 'Human and agent-readable endpoint listing at %1$s (HTML) and %2$s (Markdown).', 'ai-layer' ),
-									'<code>' . esc_html( home_url( '/ai-layer' ) ) . '</code>',
-									'<code>' . esc_html( home_url( '/ai-layer.md' ) ) . '</code>'
-								);
-								?>
-							</p>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Knowledge page', 'ai-layer' ); ?></th>
-						<td>
-							<label>
-								<input type="checkbox"
-								       name="<?php echo esc_attr( self::SETTING_KNOWLEDGE_PAGE_ENABLED ); ?>"
-								       value="1"
-								       <?php checked( $knowledge_page ); ?>>
-								<?php esc_html_e( 'Enable the /ai-layer/knowledge full business export', 'ai-layer' ); ?>
-							</label>
-							<p class="description">
-								<?php
-								printf(
-									/* translators: 1: HTML knowledge URL, 2: Markdown knowledge URL */
-									esc_html__( 'Single crawlable page with your complete profile, services, FAQs, locations, proof, actions, and relationships in HTML (%1$s) and Markdown (%2$s).', 'ai-layer' ),
-									'<code>' . esc_html( home_url( '/ai-layer/knowledge' ) ) . '</code>',
-									'<code>' . esc_html( home_url( '/ai-layer/knowledge.md' ) ) . '</code>'
-								);
-								?>
-							</p>
-							<label style="display:block;margin-top:12px;">
-								<input type="checkbox"
-								       name="<?php echo esc_attr( self::SETTING_KNOWLEDGE_PAGE_NOINDEX ); ?>"
-								       value="1"
-								       <?php checked( $knowledge_noindex ); ?>
-								       <?php disabled( ! $knowledge_page ); ?>>
-								<?php esc_html_e( 'Discourage search engine indexing (noindex)', 'ai-layer' ); ?>
-							</label>
-							<p class="description">
-								<?php esc_html_e( 'Prevents duplicate content in search results by adding noindex/nofollow and removing the page from the AI Layer sitemap. The export stays available for AI crawlers, llms.txt, and direct links — recommended when the same information already appears on your marketing pages.', 'ai-layer' ); ?>
-							</p>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e( 'AI Layer sitemap', 'ai-layer' ); ?></th>
-						<td>
-							<label>
-								<input type="checkbox"
-								       name="<?php echo esc_attr( self::SETTING_SITEMAP_ENABLED ); ?>"
-								       value="1"
-								       <?php checked( $sitemap_enabled ); ?>>
-								<?php esc_html_e( 'Enable the AI Layer XML sitemap', 'ai-layer' ); ?>
-							</label>
-							<p class="description">
-								<?php
-								printf(
-									/* translators: %s: sitemap URL */
-									esc_html__( 'Dedicated sitemap at %s listing the manifest, knowledge page, OpenAPI spec, and key endpoints. Added to the Yoast sitemap index automatically when Yoast is active.', 'ai-layer' ),
-									'<code>' . esc_html( home_url( '/ai-layer-sitemap.xml' ) ) . '</code>'
-								);
-								?>
-							</p>
-						</td>
-					</tr>
+					<?php DiscoverySettingsView::render( DiscoverySettingsView::LAYOUT_SETTINGS ); ?>
 				</table>
 				</div><!-- /.wpail-card AI Discovery -->
 

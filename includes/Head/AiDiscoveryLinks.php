@@ -14,7 +14,9 @@ namespace WPAIL\Head;
 
 use WPAIL\Admin\SettingsPage;
 use WPAIL\Discovery\KnowledgePage;
+use WPAIL\Discovery\Nlweb\NlwebAskController;
 use WPAIL\LLMsTxt\LLMsTxtSettings;
+use WPAIL\Support\McpAdapter;
 
 class AiDiscoveryLinks {
 
@@ -64,6 +66,24 @@ class AiDiscoveryLinks {
 				'<link rel="alternate" type="text/html" href="%s" title="%s">' . "\n",
 				esc_url( KnowledgePage::html_url() ),
 				esc_attr__( 'AI Layer business knowledge', 'ai-layer' )
+			);
+		}
+
+		if ( NlwebAskController::is_enabled() ) {
+			printf(
+				'<link rel="nlweb" href="%s" title="%s">' . "\n",
+				esc_url( NlwebAskController::ask_url() ),
+				esc_attr__( 'Ask this site', 'ai-layer' )
+			);
+		}
+
+		if (
+			SettingsPage::is_mcp_ard_enabled()
+			&& McpAdapter::is_available()
+		) {
+			printf(
+				'<link rel="ard" href="%s">' . "\n",
+				esc_url( home_url( '/.well-known/ard.json' ) )
 			);
 		}
 

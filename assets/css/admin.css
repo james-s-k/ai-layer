@@ -936,6 +936,28 @@
     margin-top: 0;
 }
 
+.wpail-form-section td {
+    padding: 24px 10px 6px;
+    border-top: 1px solid #f0f0f1;
+}
+
+.wpail-form-section:first-of-type td {
+    border-top: none;
+    padding-top: 8px;
+}
+
+.wpail-form-section__title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1d2327;
+}
+
+/* Keep global admin notices from interrupting the wizard title block */
+.wpail-wizard > .notice {
+    margin: 0 0 16px;
+}
+
 .wpail-setup-progress__head {
     display: flex;
     align-items: baseline;
@@ -1791,16 +1813,54 @@
    AI.txt page
    ========================================================================== */
 
-.wpail-badge--new {
+/* Discovery guidance: green = recommended, orange = optional/setup, red = caution */
+.wpail-badge--green,
+.wpail-badge--new,
+.wpail-badge--recommended {
     background: #edfaef;
-    color: #00a32a;
-    border: 1px solid #b8e6bf;
+    color: #007017;
+    border: 1px solid #68de7c;
 }
 
-.wpail-badge--beta {
-    background: #fcf9e8;
-    color: #996800;
-    border: 1px solid #f5e6ab;
+.wpail-badge--orange,
+.wpail-badge--beta,
+.wpail-badge--experimental,
+.wpail-badge--optional,
+.wpail-badge--requires {
+    background: #fff4e5;
+    color: #8a5700;
+    border: 1px solid #f0c674;
+}
+
+.wpail-badge--red,
+.wpail-badge--caution {
+    background: #fcf0f1;
+    color: #8a2424;
+    border: 1px solid #e8a0a0;
+}
+
+.wpail-discovery-caveat {
+    margin-top: 8px;
+    max-width: 52em;
+}
+
+.wpail-discovery-caveat--caution {
+    border-left: 3px solid #dba617;
+    padding-left: 10px;
+}
+
+.wpail-discovery-caveat--note {
+    opacity: 0.95;
+}
+
+.wpail-wizard__field-label .wpail-badge {
+    margin-left: 6px;
+}
+
+.form-table th .wpail-badge {
+    display: inline-block;
+    margin-top: 4px;
+    margin-left: 0;
 }
 
 .wpail-aitxt__beta-notice {

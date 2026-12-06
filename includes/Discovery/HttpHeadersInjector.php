@@ -37,5 +37,18 @@ class HttpHeadersInjector {
 		header( 'Link: <' . $manifest . '>; rel="service"' );
 		header( 'Link: <' . $openapi . '>; rel="service-desc"', false );
 		header( 'X-AI-Layer: ' . $manifest, false );
+
+		if ( \WPAIL\Discovery\Nlweb\NlwebAskController::is_enabled() ) {
+			$ask = \WPAIL\Discovery\Nlweb\NlwebAskController::ask_url();
+			header( 'Link: <' . $ask . '>; rel="nlweb"; title="Ask this site"', false );
+		}
+
+		if (
+			\WPAIL\Admin\SettingsPage::is_mcp_ard_enabled()
+			&& \WPAIL\Support\McpAdapter::is_available()
+		) {
+			$ard = home_url( '/.well-known/ard.json' );
+			header( 'Link: <' . $ard . '>; rel="ard"', false );
+		}
 	}
 }

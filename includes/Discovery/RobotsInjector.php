@@ -96,6 +96,17 @@ class RobotsInjector {
 			$output .= 'AI-Layer-Knowledge: ' . KnowledgePage::html_url() . "\n";
 		}
 
+		if ( \WPAIL\Discovery\Nlweb\NlwebAskController::is_enabled() ) {
+			$output .= 'AI-Layer-Ask: ' . \WPAIL\Discovery\Nlweb\NlwebAskController::ask_url() . "\n";
+		}
+
+		if (
+			\WPAIL\Admin\SettingsPage::is_mcp_ard_enabled()
+			&& \WPAIL\Support\McpAdapter::is_available()
+		) {
+			$output .= 'AI-Layer-ARD: ' . home_url( '/.well-known/ard.json' ) . "\n";
+		}
+
 		return $output;
 	}
 }

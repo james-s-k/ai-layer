@@ -33,12 +33,19 @@ class Activator {
 		add_rewrite_rule( '^ai-layer/knowledge\.md$', 'index.php?wpail_knowledge=md', 'top' );
 		add_rewrite_rule( '^ai-layer/knowledge$', 'index.php?wpail_knowledge=html', 'top' );
 		add_rewrite_rule( '^ai-layer-sitemap\.xml$', 'index.php?wpail_sitemap=1', 'top' );
+		add_rewrite_rule( '^ask$', 'index.php?wpail_nlweb_ask=1', 'top' );
+		add_rewrite_rule( '^\.well-known/search/?$', 'index.php?wpail_well_known_search=1', 'top' );
+		add_rewrite_rule( '^\.well-known/ard\.json$', 'index.php?wpail_ard_json=1', 'top' );
+		add_rewrite_rule( '^\.well-known/ai-catalog\.json$', 'index.php?wpail_ai_catalog=1', 'top' );
+		add_rewrite_rule( '^\.well-known/agent-skills/index\.json$', 'index.php?wpail_agent_skills=index', 'top' );
+		add_rewrite_rule( '^\.well-known/agent-skills/ask-this-business/SKILL\.md$', 'index.php?wpail_agent_skills=skill', 'top' );
 
 		flush_rewrite_rules();
 
 		\WPAIL\Analytics\AnalyticsTable::install();
 		\WPAIL\Analytics\AuditTable::install();
 		\WPAIL\Analytics\AnalyticsCleanup::schedule();
+		\WPAIL\Discovery\Search\SearchProbeCron::schedule();
 
 		$installed = get_option( 'wpail_version', '' );
 
@@ -53,6 +60,7 @@ class Activator {
 
 	public static function deactivate(): void {
 		\WPAIL\Analytics\AnalyticsCleanup::unschedule();
+		\WPAIL\Discovery\Search\SearchProbeCron::unschedule();
 		flush_rewrite_rules();
 	}
 

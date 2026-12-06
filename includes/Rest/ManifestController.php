@@ -172,6 +172,12 @@ class ManifestController extends BaseController {
 			}
 		}
 
+		foreach ( \WPAIL\Discovery\AgentDiscoveryExtras::urls() as $key => $url ) {
+			if ( 'content_negotiation_markdown' !== $key ) {
+				$discovery[ $key ] = $url;
+			}
+		}
+
 		return $discovery;
 	}
 }

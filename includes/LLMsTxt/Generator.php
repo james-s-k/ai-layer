@@ -9,10 +9,13 @@ declare(strict_types=1);
 
 namespace WPAIL\LLMsTxt;
 
+use WPAIL\Discovery\AgentSkills\AgentSkillsController;
 use WPAIL\Discovery\KnowledgePage;
+use WPAIL\Discovery\Nlweb\NlwebAskController;
 use WPAIL\Repositories\BusinessRepository;
 use WPAIL\Admin\SettingsPage;
 use WPAIL\Licensing\Features;
+use WPAIL\Support\McpAdapter;
 
 class Generator {
 
@@ -30,14 +33,20 @@ class Generator {
 		$lines = [];
 
 		// H1 — business name.
-		$name    = ! empty( $profile->name ) ? $profile->name : get_bloginfo( 'name' );
-		$lines[] = "# {$name}";
+		$name = ! empty( $profile->name ) ? $profile->name : get_bloginfo( 'name' );
+		if ( '' === trim( $name ) ) {
+			$name = get_bloginfo( 'name' ) ?: __( 'This site', 'ai-layer' );
+		}
+		$lines[] = '# ' . $name;
 		$lines[] = '';
 
 		// Blockquote — short summary.
 		$summary = ! empty( $profile->short_summary ) ? $profile->short_summary : get_bloginfo( 'description' );
+		if ( '' === trim( (string) $summary ) ) {
+			$summary = __( 'Structured business knowledge is available via AI Layer.', 'ai-layer' );
+		}
 		if ( $summary ) {
-			$lines[] = "> {$summary}";
+			$lines[] = '> ' . $summary;
 			$lines[] = '';
 		}
 
@@ -65,6 +74,32 @@ class Generator {
 
 			$lines[] = "Canonical manifest (JSON): [{$base}/manifest]({$base}/manifest)";
 			$lines[] = "OpenAPI specification: [{$base}/openapi]({$base}/openapi)";
+
+			if ( NlwebAskController::is_enabled() ) {
+				$ask_url = NlwebAskController::ask_url();
+				$lines[] = "NLWeb ask endpoint: [{$ask_url}]({$ask_url})";
+			}
+
+			if ( \WPAIL\Discovery\Search\AgentSearchSettings::is_endpoint_enabled() ) {
+				$search_url = \WPAIL\Discovery\Search\AgentSearchSettings::advertised_search_url();
+				$lines[]    = "Agent search (Cloudflare-compatible): [{$search_url}]({$search_url})";
+			}
+
+			if (
+				SettingsPage::is_mcp_ard_enabled()
+				&& McpAdapter::is_available()
+			) {
+				$ard = home_url( '/.well-known/ard.json' );
+				$lines[] = "MCP ARD catalog: [{$ard}]({$ard})";
+				$card = McpAdapter::server_card_url();
+				$lines[] = "MCP server card: [{$card}]({$card})";
+			}
+
+			if ( AgentSkillsController::is_enabled() ) {
+				$skills = home_url( '/.well-known/agent-skills/index.json' );
+				$lines[] = "Agent skills index: [{$skills}]({$skills})";
+			}
+
 			$lines[] = '';
 
 			if ( $discovery_mode === SettingsPage::AI_DISCOVERY_WELL_KNOWN ) {
@@ -107,10 +142,12 @@ class Generator {
 			}
 		}
 
-		// Notes section.
+		// Notes section — keep enough content for Lighthouse llms.txt hygiene checks.
 		$lines[] = '## Notes';
 		$lines[] = '';
 		$lines[] = 'This site exposes structured business data via AI Layer for machine-readable access by AI systems, agents, and search tools.';
+		$lines[] = 'Prefer the manifest and /.well-known/ai-layer JSON index, the /ask NLWeb endpoint for natural-language questions, and the /ai-layer/knowledge crawlable export for full-page ingestion.';
+		$lines[] = 'REST base: ' . $base;
 
 		return implode( "\n", $lines ) . "\n";
 	}

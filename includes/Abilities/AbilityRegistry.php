@@ -30,7 +30,7 @@ class AbilityRegistry {
 	 */
 	public static function throwError( string $message ): void {
 		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- API error payload, not HTML.
-		AbilityRegistry::throwError( $message );
+		throw new WpaiAbilityException( $message );
 	}
 
 	public static function throwNotFoundId( string $entity, int $id ): void {

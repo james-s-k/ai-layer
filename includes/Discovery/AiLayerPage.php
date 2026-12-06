@@ -9,7 +9,10 @@ declare(strict_types=1);
 
 namespace WPAIL\Discovery;
 
+use WPAIL\Discovery\Search\AgentSearchMetaTags;
+use WPAIL\Discovery\Search\AgentSearchSettings;
 use WPAIL\LLMsTxt\LLMsTxtSettings;
+use WPAIL\Support\ContentNegotiation;
 
 class AiLayerPage {
 
@@ -67,6 +70,11 @@ class AiLayerPage {
 	 * Serve the HTML discovery page.
 	 */
 	private function serve_html(): void {
+		if ( ContentNegotiation::wants_markdown() ) {
+			$this->serve_markdown();
+			return;
+		}
+
 		$base     = rtrim( rest_url( WPAIL_REST_NS ), '/' );
 		$manifest = $base . '/manifest';
 		$openapi  = $base . '/openapi';
@@ -82,6 +90,7 @@ class AiLayerPage {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+' . AgentSearchMetaTags::html_fragment() . '
 <title>AI Layer &mdash; ' . esc_html( $sitename ) . ' | Structured Business Data</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
@@ -191,7 +200,9 @@ code{background:#1e2a3a;padding:2px 6px;border-radius:4px;font-size:.85rem;color
 
 		header( 'Content-Type: text/markdown; charset=utf-8' );
 
-		$output  = "# AI Layer \xe2\x80\x94 Structured Business Data\n\n";
+		$output  = AgentSearchMetaTags::yaml_front_matter();
+		$output .= "# AI Layer \xe2\x80\x94 Structured Business Data\n\n";
+		$output .= 'Agent search: ' . AgentSearchSettings::advertised_search_url() . "\n\n";
 		$output .= "This site exposes structured business data via AI Layer for direct access by AI systems, agents, and search tools.\n\n";
 		$output .= "## Discovery\n\n";
 		$output .= '- Manifest (JSON): ' . $manifest_url . "\n";

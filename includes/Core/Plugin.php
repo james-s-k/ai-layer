@@ -52,7 +52,17 @@ use WPAIL\Discovery\RobotsInjector;
 use WPAIL\Discovery\HttpHeadersInjector;
 use WPAIL\Discovery\AiLayerPage;
 use WPAIL\Discovery\KnowledgePage;
+use WPAIL\Discovery\AgentSkills\AgentSkillsController;
+use WPAIL\Discovery\ContentUsageHeaders;
+use WPAIL\Discovery\Mcp\ArdController;
+use WPAIL\Discovery\Nlweb\NlwebAskController;
+use WPAIL\Discovery\Search\AgentSearchMetaInjector;
+use WPAIL\Discovery\Search\SearchProbeCron;
+use WPAIL\Discovery\Search\WellKnownSearchController;
+use WPAIL\Admin\AgentSearchAdminNotice;
+use WPAIL\Health\SearchEndpointSiteHealth;
 use WPAIL\Discovery\SitemapController;
+use WPAIL\Discovery\WebMcp\WebMcpInjector;
 
 /**
  * Central plugin class. Lightweight service locator.
@@ -114,6 +124,21 @@ final class Plugin {
 			update_option( 'wpail_rewrites_flushed_knowledge', true );
 		}
 
+		if ( ! get_option( 'wpail_rewrites_flushed_170' ) ) {
+			set_transient( 'wpail_flush_rewrite', true, MINUTE_IN_SECONDS );
+			update_option( 'wpail_rewrites_flushed_170', true );
+		}
+
+		if ( ! get_option( 'wpail_rewrites_flushed_180' ) ) {
+			set_transient( 'wpail_flush_rewrite', true, MINUTE_IN_SECONDS );
+			update_option( 'wpail_rewrites_flushed_180', true );
+		}
+
+		if ( ! get_option( 'wpail_search_probe_bootstrapped' ) ) {
+			\WPAIL\Discovery\Search\SearchEndpointProbe::run_and_persist();
+			update_option( 'wpail_search_probe_bootstrapped', true );
+		}
+
 		$installed = get_option( 'wpail_version', '1.0.0' );
 
 		if ( version_compare( $installed, WPAIL_VERSION, '>=' ) ) {
@@ -168,6 +193,8 @@ final class Plugin {
 		( new PageSearchAjax() )->register();
 		( new ActivationRedirect() )->register();
 		( new McpAvailabilityNotice() )->register();
+		( new AgentSearchAdminNotice() )->register();
+		( new SearchEndpointSiteHealth() )->register();
 
 		( new ServiceMetaBox() )->register();
 		( new LocationMetaBox() )->register();
@@ -233,9 +260,17 @@ final class Plugin {
 	private function register_discovery(): void {
 		( new RobotsInjector() )->register();
 		( new HttpHeadersInjector() )->register();
+		( new ContentUsageHeaders() )->register();
 		( new AiLayerPage() )->register();
 		( new KnowledgePage() )->register();
 		( new SitemapController() )->register();
+		( new NlwebAskController() )->register();
+		( new WellKnownSearchController() )->register();
+		( new AgentSearchMetaInjector() )->register();
+		( new SearchProbeCron() )->register();
+		( new ArdController() )->register();
+		( new AgentSkillsController() )->register();
+		( new WebMcpInjector() )->register();
 	}
 
 	// -------------------------------------------------------------------

@@ -27,7 +27,8 @@ class AnalyticsLogger {
 		if ( 0 !== strpos( $route, '/ai-layer/v1/' ) ) {
 			return $result;
 		}
-		if ( 'GET' !== $request->get_method() ) {
+		$method = $request->get_method();
+		if ( ! in_array( $method, [ 'GET', 'POST' ], true ) ) {
 			return $result;
 		}
 
@@ -38,7 +39,11 @@ class AnalyticsLogger {
 		$source     = null;
 
 		$query_param = trim( (string) $request->get_param( 'query' ) );
-		if ( 'answers' === $endpoint && '' !== $query_param ) {
+		if ( 'ask' === $endpoint && 'POST' === $method && '' === $query_param ) {
+			$body = (array) ( $request->get_json_params() ?? [] );
+			$query_param = trim( (string) ( $body['query'] ?? '' ) );
+		}
+		if ( in_array( $endpoint, [ 'answers', 'ask' ], true ) && '' !== $query_param ) {
 			$query_text = mb_substr( sanitize_text_field( $query_param ), 0, 500 );
 			$status     = method_exists( $result, 'get_status' ) ? (int) $result->get_status() : 200;
 			$matched    = ( 200 === $status ) ? 1 : 0;

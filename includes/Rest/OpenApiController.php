@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace WPAIL\Rest;
 
 use WPAIL\Admin\SettingsPage;
+use WPAIL\Discovery\Search\AgentSearchSettings;
 use WPAIL\Support\EndpointCache;
 
 class OpenApiController extends BaseController {
@@ -575,6 +576,62 @@ class OpenApiController extends BaseController {
 							],
 						],
 						'404' => [ 'description' => 'Product not found' ],
+					],
+				],
+			];
+		}
+
+		if ( AgentSearchSettings::is_endpoint_enabled() ) {
+			$paths['/search'] = [
+				'get' => [
+					'summary'     => 'Agent search (Cloudflare-compatible mirror)',
+					'description' => 'Natural-language search over approved AI Layer entities. Returns ranked JSON results. Site-root `/.well-known/search` serves Markdown by default when AI Layer owns that path.',
+					'operationId' => 'agentSearch',
+					'tags'        => [ 'Discovery' ],
+					'parameters'  => [
+						[
+							'name'        => 'q',
+							'in'          => 'query',
+							'required'    => true,
+							'schema'      => [ 'type' => 'string' ],
+							'description' => 'Question to search approved business facts',
+						],
+						[
+							'name'        => 'limit',
+							'in'          => 'query',
+							'required'    => false,
+							'schema'      => [ 'type' => 'integer', 'default' => 5, 'maximum' => 10 ],
+							'description' => 'Maximum number of results (default 5)',
+						],
+					],
+					'responses'   => [
+						'200' => [ 'description' => 'Search results (query + results array)' ],
+						'400' => [ 'description' => 'Missing q parameter' ],
+						'429' => [ 'description' => 'Rate limited' ],
+					],
+				],
+				'post' => [
+					'summary'     => 'Agent search (JSON body)',
+					'description' => 'Same as GET with `{"q":"..."}` body for clients that cannot use QUERY method.',
+					'operationId' => 'agentSearchPost',
+					'tags'        => [ 'Discovery' ],
+					'requestBody' => [
+						'required' => true,
+						'content'  => [
+							'application/json' => [
+								'schema' => [
+									'type'       => 'object',
+									'properties' => [
+										'q'     => [ 'type' => 'string' ],
+										'limit' => [ 'type' => 'integer' ],
+									],
+									'required'   => [ 'q' ],
+								],
+							],
+						],
+					],
+					'responses'   => [
+						'200' => [ 'description' => 'Search results' ],
 					],
 				],
 			];

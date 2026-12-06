@@ -38,7 +38,7 @@ class LocationsAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_read' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => true, 'destructive' => false, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => AbilityMcpMeta::public_exposure_enabled(), 'type' => 'tool' ],
 			],
 		] );
 	}
@@ -64,7 +64,7 @@ class LocationsAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_read' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => true, 'destructive' => false, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => AbilityMcpMeta::public_exposure_enabled(), 'type' => 'tool' ],
 			],
 		] );
 	}
@@ -108,7 +108,7 @@ class LocationsAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_write' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => false, 'destructive' => false, 'idempotent' => false ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => false, 'type' => 'tool' ],
 			],
 		] );
 	}
@@ -152,7 +152,7 @@ class LocationsAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_write' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => false, 'destructive' => false, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => false, 'type' => 'tool' ],
 			],
 		] );
 	}
@@ -184,7 +184,7 @@ class LocationsAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_delete' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => false, 'destructive' => true, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => false, 'type' => 'tool' ],
 			],
 		] );
 	}

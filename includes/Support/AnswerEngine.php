@@ -217,6 +217,13 @@ class AnswerEngine {
 	}
 
 	/**
+	 * @return array<string>
+	 */
+	public function tokenise_query( string $query ): array {
+		return $this->tokenise( $query );
+	}
+
+	/**
 	 * Tokenise a query into searchable terms, stripping common stop words.
 	 *
 	 * @return array<string>

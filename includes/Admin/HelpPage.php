@@ -121,6 +121,13 @@ class HelpPage {
 					<code><?php echo esc_html( $mcp_url ); ?></code>
 				</p>
 
+				<p>
+					<?php esc_html_e( 'Read-only tools (list, get, query-answers, ask-site) can be exposed to unauthenticated MCP clients when Settings → AI Discovery → Expose public MCP read tools is enabled. Create, update, and delete tools are never public.', 'ai-layer' ); ?>
+				</p>
+				<p>
+					<?php esc_html_e( 'When MCP ARD catalog is enabled and the Adapter is active, clients can discover the server card via /.well-known/ard.json or GET /wp-json/ai-layer/v1/mcp-server-card.', 'ai-layer' ); ?>
+				</p>
+
 				<h3 class="wpail-help__subheading"><?php esc_html_e( 'Available MCP tools', 'ai-layer' ); ?></h3>
 				<p><?php esc_html_e( 'All tool names are prefixed with ai-layer/. Write and delete tools require wpail_manage_content (same as REST writes).', 'ai-layer' ); ?></p>
 				<table class="widefat striped">
@@ -163,6 +170,7 @@ class HelpPage {
 							[ 'update-action',     __( 'Update an existing Action', 'ai-layer' ), $write_cap ],
 							[ 'delete-action',     __( 'Delete an Action', 'ai-layer' ), $write_cap ],
 							[ 'query-answers',     __( 'Ask the answer engine a natural language question', 'ai-layer' ), 'read' ],
+							[ 'ask-site',          __( 'Ask this business a natural-language question (NLWeb-friendly alias)', 'ai-layer' ), 'read' ],
 						];
 
 						if ( Features::answers_enabled() ) {
@@ -233,6 +241,45 @@ class HelpPage {
 						<strong>llms.txt</strong> —
 						<?php esc_html_e( 'When enabled, links to the knowledge page and structured endpoints. Configure at AI Layer → llms.txt.', 'ai-layer' ); ?>
 					</li>
+					<li>
+						<strong><?php esc_html_e( 'Agent search', 'ai-layer' ); ?></strong> —
+						<?php
+						if ( \WPAIL\Discovery\Search\AgentSearchSettings::is_endpoint_enabled() ) {
+							printf(
+								/* translators: 1: well-known search URL, 2: REST search URL */
+								esc_html__( 'Cloudflare-compatible search at %1$s (Markdown default). REST: %2$s', 'ai-layer' ),
+								'<code>' . esc_html( \WPAIL\Discovery\Search\AgentSearchSettings::well_known_url() ) . '</code>',
+								'<code>' . esc_html( \WPAIL\Discovery\Search\AgentSearchSettings::rest_url() ) . '</code>'
+							);
+						} else {
+							esc_html_e( 'Disabled. Enable under Settings → AI Discovery → Agent search.', 'ai-layer' );
+						}
+						?>
+					</li>
+					<li>
+						<strong><?php esc_html_e( 'NLWeb POST /ask', 'ai-layer' ); ?></strong> —
+						<?php
+						printf(
+							/* translators: 1: site /ask URL, 2: REST /ask URL */
+							esc_html__( 'Natural-language questions at %1$s (same engine as REST /answers?query=). REST alias: %2$s. Enable under Settings → AI Discovery.', 'ai-layer' ),
+							'<code>' . esc_html( home_url( '/ask' ) ) . '</code>',
+							'<code>' . esc_html( $rest_base . '/ask' ) . '</code>'
+						);
+						?>
+					</li>
+					<li>
+						<strong><?php esc_html_e( 'MCP ARD catalog', 'ai-layer' ); ?></strong> —
+						<code><?php echo esc_html( home_url( '/.well-known/ard.json' ) ); ?></code>,
+						<code><?php echo esc_html( $rest_base . '/mcp-server-card' ); ?></code>
+					</li>
+					<li>
+						<strong><?php esc_html_e( 'Agent skills', 'ai-layer' ); ?></strong> —
+						<code><?php echo esc_html( home_url( '/.well-known/agent-skills/index.json' ) ); ?></code>
+					</li>
+					<li>
+						<strong><?php esc_html_e( 'Markdown negotiation', 'ai-layer' ); ?></strong> —
+						<?php esc_html_e( 'Send Accept: text/markdown on /ai-layer or /ai-layer/knowledge HTML URLs to receive Markdown.', 'ai-layer' ); ?>
+					</li>
 				</ul>
 			</div>
 
@@ -258,6 +305,9 @@ class HelpPage {
 
 					<dt><?php esc_html_e( 'Service or location is missing from the answer response', 'ai-layer' ); ?></dt>
 					<dd><?php esc_html_e( 'For manually-authored Answers, set the Related Services and Related Locations fields on the Answer post — the engine uses those to populate the response rather than detecting them from the query.', 'ai-layer' ); ?></dd>
+
+					<dt><?php esc_html_e( '/ask or /.well-known/* returns 404', 'ai-layer' ); ?></dt>
+					<dd><?php esc_html_e( 'Save Settings → Permalinks once to flush rewrite rules after enabling agent discovery or upgrading. Confirm the toggle is on under Settings → AI Discovery.', 'ai-layer' ); ?></dd>
 
 				</dl>
 			</div>

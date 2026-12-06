@@ -425,6 +425,64 @@ class OverviewPage {
 				</span>
 				<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_aitxt' ) ); ?>"><?php esc_html_e( 'Configure', 'ai-layer' ); ?></a>
 			</div>
+			<?php
+			$nlweb_on   = \WPAIL\Discovery\Nlweb\NlwebAskController::is_enabled();
+			$mcp_public = SettingsPage::is_mcp_public_tools_enabled();
+			$ard_on     = SettingsPage::is_mcp_ard_enabled() && $mcp_public;
+			$skills_on  = \WPAIL\Discovery\AgentSkills\AgentSkillsController::is_enabled();
+			$search_on  = \WPAIL\Discovery\Search\AgentSearchSettings::is_endpoint_enabled();
+			?>
+			<?php
+			$search_status = \WPAIL\Discovery\Search\SearchEndpointStatus::get();
+			$search_try_url = $search_on
+				? add_query_arg(
+					'q',
+					'what services do you offer',
+					\WPAIL\Discovery\Search\AgentSearchSettings::advertised_search_url()
+				)
+				: '';
+			?>
+			<div class="wpail-wizard__file-status-item">
+				<strong><?php esc_html_e( 'Agent search', 'ai-layer' ); ?></strong>
+				<span class="wpail-wizard__file-status-badge <?php echo $search_on ? 'is-on' : 'is-off'; ?>">
+					<?php echo esc_html( $search_on ? __( 'Active', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
+				</span>
+				<?php if ( $search_on && $search_status['external_clash'] ) : ?>
+					<span class="wpail-wizard__file-status-badge is-off"><?php esc_html_e( 'Clash — REST mirror', 'ai-layer' ); ?></span>
+				<?php elseif ( $search_on && $search_status['plain_permalinks'] ) : ?>
+					<span class="wpail-wizard__file-status-badge is-off"><?php esc_html_e( 'REST mirror only', 'ai-layer' ); ?></span>
+				<?php endif; ?>
+				<?php if ( $search_on && '' !== $search_try_url ) : ?>
+					<a href="<?php echo esc_url( $search_try_url ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Try', 'ai-layer' ); ?></a>
+				<?php endif; ?>
+			</div>
+			<div class="wpail-wizard__file-status-item">
+				<strong><?php esc_html_e( 'NLWeb /ask', 'ai-layer' ); ?></strong>
+				<span class="wpail-wizard__file-status-badge <?php echo $nlweb_on ? 'is-on' : 'is-off'; ?>">
+					<?php echo esc_html( $nlweb_on ? __( 'Active', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
+				</span>
+				<?php if ( $nlweb_on ) : ?>
+					<a href="<?php echo esc_url( \WPAIL\Discovery\Nlweb\NlwebAskController::ask_url() ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View', 'ai-layer' ); ?></a>
+				<?php endif; ?>
+			</div>
+			<div class="wpail-wizard__file-status-item">
+				<strong><?php esc_html_e( 'MCP ARD', 'ai-layer' ); ?></strong>
+				<span class="wpail-wizard__file-status-badge <?php echo $ard_on && $mcp_public ? 'is-on' : 'is-off'; ?>">
+					<?php echo esc_html( $ard_on && $mcp_public ? __( 'Active', 'ai-layer' ) : __( 'Off', 'ai-layer' ) ); ?>
+				</span>
+				<?php if ( $ard_on && $mcp_public ) : ?>
+					<a href="<?php echo esc_url( home_url( '/.well-known/ard.json' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View', 'ai-layer' ); ?></a>
+				<?php endif; ?>
+			</div>
+			<div class="wpail-wizard__file-status-item">
+				<strong><?php esc_html_e( 'Agent skills', 'ai-layer' ); ?></strong>
+				<span class="wpail-wizard__file-status-badge <?php echo $skills_on ? 'is-on' : 'is-off'; ?>">
+					<?php echo esc_html( $skills_on ? __( 'Active', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
+				</span>
+				<?php if ( $skills_on ) : ?>
+					<a href="<?php echo esc_url( home_url( '/.well-known/agent-skills/index.json' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View', 'ai-layer' ); ?></a>
+				<?php endif; ?>
+			</div>
 		</div>
 		<?php if ( $has_conflicts ) : ?>
 			<div class="notice notice-warning inline" style="margin-bottom:24px;">

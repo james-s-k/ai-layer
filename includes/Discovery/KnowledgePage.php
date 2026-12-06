@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace WPAIL\Discovery;
 
 use WPAIL\Admin\SettingsPage;
+use WPAIL\Discovery\Search\AgentSearchMetaTags;
+use WPAIL\Support\ContentNegotiation;
 use WPAIL\Support\EndpointCache;
 
 class KnowledgePage {
@@ -85,6 +87,11 @@ class KnowledgePage {
 	}
 
 	private function serve_html(): void {
+		if ( ContentNegotiation::wants_markdown() ) {
+			$this->serve_markdown();
+			return;
+		}
+
 		$content = get_transient( 'wpail_knowledge_html' );
 		if ( ! is_string( $content ) || '' === $content ) {
 			$content = ( new KnowledgePageGenerator() )->generate_html();
@@ -95,6 +102,10 @@ class KnowledgePage {
 		header( 'Cache-Control: ' . EndpointCache::header_value() );
 		if ( self::is_noindex() ) {
 			header( 'X-Robots-Tag: noindex, nofollow', true );
+		}
+		$meta = AgentSearchMetaTags::html_fragment();
+		if ( '' !== $meta ) {
+			$content = preg_replace( '/<head>/', '<head>' . $meta, $content, 1 ) ?? $content;
 		}
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		echo $content;
@@ -114,7 +125,7 @@ class KnowledgePage {
 			header( 'X-Robots-Tag: noindex, nofollow', true );
 		}
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		echo $content;
+		echo AgentSearchMetaTags::yaml_front_matter() . $content;
 		exit;
 	}
 }

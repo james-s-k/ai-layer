@@ -178,6 +178,27 @@ class SetupProgress {
 
 		$discovery_settings = [
 			[
+				'discovery_knowledge_page',
+				__( 'Knowledge page', 'ai-layer' ),
+				__( 'Full crawlable HTML and Markdown export at /ai-layer/knowledge — all entities and relationships in one page. Optional noindex in Settings if you want AI ingest without search indexing.', 'ai-layer' ),
+				SettingsPage::SETTING_KNOWLEDGE_PAGE_ENABLED,
+				true,
+			],
+			[
+				'discovery_ai_page',
+				__( '/ai-layer discovery page', 'ai-layer' ),
+				__( 'Human-readable endpoint listing at /ai-layer.', 'ai-layer' ),
+				SettingsPage::SETTING_AI_LAYER_PAGE_ENABLED,
+				true,
+			],
+			[
+				'discovery_sitemap',
+				__( 'AI Layer sitemap', 'ai-layer' ),
+				__( 'XML sitemap listing manifest, OpenAPI, knowledge page, and key endpoints.', 'ai-layer' ),
+				SettingsPage::SETTING_SITEMAP_ENABLED,
+				true,
+			],
+			[
 				'discovery_head_links',
 				__( 'Discovery link tags', 'ai-layer' ),
 				__( 'Output <link> tags in <head> pointing to your AI Layer endpoints.', 'ai-layer' ),
@@ -199,36 +220,55 @@ class SetupProgress {
 				true,
 			],
 			[
-				'discovery_ai_page',
-				__( '/ai-layer discovery page', 'ai-layer' ),
-				__( 'Human-readable endpoint listing at /ai-layer.', 'ai-layer' ),
-				SettingsPage::SETTING_AI_LAYER_PAGE_ENABLED,
+				'discovery_nlweb_ask',
+				__( 'NLWeb POST /ask', 'ai-layer' ),
+				__( 'Natural-language questions against your answer engine at /ask.', 'ai-layer' ),
+				SettingsPage::SETTING_NLWEB_ASK_ENABLED,
 				true,
 			],
 			[
-				'discovery_knowledge_page',
-				__( 'Knowledge page', 'ai-layer' ),
-				__( 'Full crawlable HTML and Markdown export at /ai-layer/knowledge — all entities and relationships in one page. Optional noindex in Settings if you want AI ingest without search indexing.', 'ai-layer' ),
-				SettingsPage::SETTING_KNOWLEDGE_PAGE_ENABLED,
+				'discovery_agent_search',
+				__( 'Agent search (/.well-known/search)', 'ai-layer' ),
+				__( 'Cloudflare-compatible search over your structured business data.', 'ai-layer' ),
+				SettingsPage::SETTING_AGENT_SEARCH_ENABLED,
 				true,
 			],
 			[
-				'discovery_sitemap',
-				__( 'AI Layer sitemap', 'ai-layer' ),
-				__( 'XML sitemap listing manifest, OpenAPI, knowledge page, and key endpoints.', 'ai-layer' ),
-				SettingsPage::SETTING_SITEMAP_ENABLED,
+				'discovery_agent_skills',
+				__( 'Agent skills index', 'ai-layer' ),
+				__( 'Publish an agent-skills index and SKILL.md summaries for skill-based clients.', 'ai-layer' ),
+				SettingsPage::SETTING_AGENT_SKILLS_ENABLED,
+				true,
+			],
+			[
+				'discovery_mcp_public',
+				__( 'Public MCP read tools', 'ai-layer' ),
+				__( 'Expose safe read-only WordPress Abilities to MCP clients without authentication.', 'ai-layer' ),
+				SettingsPage::SETTING_MCP_PUBLIC_TOOLS_ENABLED,
+				true,
+			],
+			[
+				'discovery_mcp_ard',
+				__( 'ARD MCP catalog', 'ai-layer' ),
+				__( 'Serve /.well-known/ard.json so MCP hosts can discover your tool catalog.', 'ai-layer' ),
+				SettingsPage::SETTING_MCP_ARD_ENABLED,
 				true,
 			],
 		];
 
 		foreach ( $discovery_settings as [ $id, $label, $desc, $setting_key, $default ] ) {
+			$complete = match ( $setting_key ) {
+				SettingsPage::SETTING_MCP_PUBLIC_TOOLS_ENABLED => SettingsPage::is_mcp_public_tools_setup_complete(),
+				SettingsPage::SETTING_MCP_ARD_ENABLED        => SettingsPage::is_mcp_ard_setup_complete(),
+				default => (bool) SettingsPage::get( $setting_key, $default ),
+			};
 			$items[] = self::item(
 				self::TIER_RECOMMENDED,
 				$id,
 				$label,
 				$desc,
 				admin_url( 'admin.php?page=wpail_settings' ),
-				(bool) SettingsPage::get( $setting_key, $default )
+				$complete
 			);
 		}
 

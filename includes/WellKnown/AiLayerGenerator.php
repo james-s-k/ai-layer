@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace WPAIL\WellKnown;
 
 use WPAIL\Admin\SettingsPage;
+use WPAIL\Discovery\AgentDiscoveryExtras;
 use WPAIL\Discovery\KnowledgePage;
 use WPAIL\Licensing\Features;
 use WPAIL\Repositories\BusinessRepository;
@@ -126,6 +127,12 @@ class AiLayerGenerator {
 			$data['knowledge_markdown'] = KnowledgePage::markdown_url();
 			if ( KnowledgePage::is_noindex() ) {
 				$data['knowledge_indexing'] = 'noindex';
+			}
+		}
+
+		foreach ( AgentDiscoveryExtras::urls() as $key => $url ) {
+			if ( 'content_negotiation_markdown' !== $key ) {
+				$data[ $key ] = $url;
 			}
 		}
 

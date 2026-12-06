@@ -28,7 +28,7 @@ class ProfileAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_read' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => true, 'destructive' => false, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => AbilityMcpMeta::public_exposure_enabled(), 'type' => 'tool' ],
 			],
 		] );
 
@@ -73,7 +73,7 @@ class ProfileAbilities {
 			'permission_callback' => [ AbilityPermissions::class, 'can_write' ],
 			'meta' => [
 				'annotations' => [ 'readonly' => false, 'destructive' => false, 'idempotent' => true ],
-				'mcp'         => [ 'public' => true, 'type' => 'tool' ],
+				'mcp'         => [ 'public' => false, 'type' => 'tool' ],
 			],
 		] );
 	}

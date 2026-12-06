@@ -161,12 +161,21 @@ AI Layer is a free plugin with a Pro upgrade available via Freemius.
 - Schema.org JSON-LD output (Organization, LocalBusiness, FAQPage)
 - llms.txt support
 - `/.well-known/ai-layer` machine-readable discovery document
+- **Agent discovery (1.7+)** — NLWeb `POST /ask`, MCP ARD (`/.well-known/ard.json`), MCP server card REST endpoint, agent skills index, public read-only MCP tools, `Accept: text/markdown` on discovery pages
 - **Knowledge page** — `/ai-layer/knowledge` (HTML) and `/ai-layer/knowledge.md` (Markdown): full crawlable export of profile, entities, and relationships; noindex on by default to prevent duplicate content (toggle in Settings → AI Discovery)
-- AI discovery `<link>` tags — `rel="ai-layer"` and `rel="llms-txt"` injected in every page `<head>` (enabled by default; toggle in Settings)
+- AI discovery `<link>` tags — manifest, OpenAPI, well-known, llms.txt, nlweb, ard, and knowledge alternates in `<head>` when enabled (toggle **Discovery link tags** in Settings)
 - AI.txt support *(beta)* — signal crawling, training, and attribution preferences to AI systems
 - Setup Wizard — auto-populate Business Profile from WordPress, Yoast SEO, Rank Math, and WooCommerce
 
 **Pro** — pro features are being revised. The licensing infrastructure is in place for future paid tiers.
+
+---
+
+## Developer documentation
+
+| Document | Contents |
+| --- | --- |
+| [`docs/well-known-search.md`](docs/well-known-search.md) | Agent search endpoint spec, API reference, Cloudflare parity, implementation phases |
 
 ---
 
@@ -179,6 +188,8 @@ AI Layer is a free plugin with a Pro upgrade available via Freemius.
 5. Optionally enable schema.org JSON-LD output at **AI Layer → Settings**
 6. Optionally enable llms.txt at **AI Layer → llms.txt**
 7. If WooCommerce is active, optionally enable the `/products` endpoint at **AI Layer → Settings**
+8. For MCP access, install the [WordPress MCP Adapter](https://github.com/wordpress/mcp-adapter) (WordPress 6.9+)
+9. After upgrading to 1.7+, save **Settings → Permalinks** once so `/ask` and `/.well-known/*` routes resolve
 
 ---
 
@@ -218,7 +229,7 @@ A revisitable, step-by-step wizard that pre-populates your AI Layer data from ex
 | 1. Detect | Scans installed plugins and WordPress settings; shows a summary of available data sources and what was found |
 | 2. Business Profile | Lists suggested field values with source badges; tick what to apply, leave unticked to skip |
 | 3. WooCommerce *(shown only when WooCommerce is active)* | Prompts to enable the `/products` endpoint; shows current status if already enabled |
-| 4. Discovery | Endpoint mode, discovery signals, llms.txt, and AI.txt |
+| 4. Discovery | Endpoint mode, discovery signals, llms.txt, AI.txt, and agent discovery (public MCP, ARD, `/ask`, agent skills) |
 | 5. AI Setup | Optional provider connection and model selection for AI Import |
 | 6. Add content | Choose AI Import or manual entity setup |
 
@@ -356,6 +367,15 @@ Relationship state is stored as arrays of post IDs in the `_wpail_data` JSON met
 | Knowledge page | Serve a complete business knowledge export at `/ai-layer/knowledge` (HTML) and `/ai-layer/knowledge.md` (Markdown). Enabled by default |
 | Discourage search indexing (noindex) | Prevents duplicate content in search results; on by default. Removes the knowledge page from the AI Layer sitemap while keeping it in llms.txt and robots hints for AI crawlers |
 | AI Layer sitemap | Serve an XML sitemap at `/ai-layer-sitemap.xml` listing all AI Layer endpoints and the knowledge page (when indexable). Also injects into Yoast SEO's sitemap index when Yoast is active. Enabled by default |
+| MCP public read tools | Expose read-only MCP abilities (list/get, profile read, `query-answers`, `ask-site`) to unauthenticated MCP clients. Write/delete never public. **Default on only when WordPress MCP Adapter is active** (off otherwise) |
+| MCP ARD catalog | Serve `/.well-known/ard.json` and `/.well-known/ai-catalog.json`; links to the MCP server card. **Same default as MCP public tools** |
+| NLWeb POST `/ask` | Site-root `/ask` and REST `POST /wp-json/ai-layer/v1/ask` with NLWeb-shaped JSON; `rel="nlweb"` in `<head>` and HTTP headers. Default on |
+| Agent skills index | `/.well-known/agent-skills/index.json` and generated `ask-this-business/SKILL.md`. Default on |
+| WebMCP form hints | *(Experimental)* Declarative attributes on a chosen Action's target form. Default off; set Action post ID |
+| Content-Usage header | *(Experimental)* Optional header for future content-usage drafts. Default off |
+| Agent search (`/.well-known/search`) | Cloudflare-compatible search; default result limit 5. Default on |
+| Agent search — `agent:*` meta tags | HTML/Markdown discovery for agents; suppressed on well-known clash. Default on |
+| Agent search — include WP posts/pages | Append site search hits below structured results (lower scores). **Default off** |
 | **Post Type Visibility** | |
 | Services — Enable public | Make the Services CPT publicly accessible on the front-end |
 | Services — Rewrite slug | URL base for the Services archive and single posts (default: `services`) |
@@ -685,11 +705,118 @@ Each agent block fully overrides the global `*` block for that agent, so all app
 
 AI Layer broadcasts your structured data endpoints across multiple independent discovery channels — including the crawlable knowledge export at `/ai-layer/knowledge`. Each channel is independently toggleable in **AI Layer → Settings → AI Discovery**. All default to enabled.
 
+**Agent discovery stack (v1.7+)** adds callable and catalog surfaces on top of REST and llms.txt — still backed by the same answer engine and entity data:
+
+| Surface | URL | Purpose |
+|---------|-----|---------|
+| NLWeb ask | `POST https://example.com/ask` | Natural-language questions; NLWeb JSON (`mode=list`); also `POST /wp-json/ai-layer/v1/ask` |
+| ARD catalog | `/.well-known/ard.json` | Points MCP clients at the server card |
+| MCP server card | `GET /wp-json/ai-layer/v1/mcp-server-card` | Tool names + Adapter remote URL |
+| Agent skills | `/.well-known/agent-skills/index.json` | Skill index + `ask-this-business/SKILL.md` |
+| Markdown negotiation | `/ai-layer`, `/ai-layer/knowledge` | `Accept: text/markdown` returns Markdown body |
+
+Manifest and `/.well-known/ai-layer` include `ask`, `nlweb`, `ard`, `mcp_server_card`, and `agent_skills` keys when those features are enabled.
+
+---
+
+#### NLWeb `POST /ask`
+
+**AI Layer → Settings → AI Discovery → NLWeb POST /ask**
+
+Runs the **same rules-based answer engine** as `GET /answers?query=`. No external LLM. Disabled features return 404 at `/ask`.
+
+**Endpoints:**
+
+- `POST https://example.com/ask` — site-root rewrite (JSON body)
+- `POST https://example.com/wp-json/ai-layer/v1/ask` — REST alias (JSON body or query string)
+
+**Request body (JSON):**
+
+```json
+{
+  "query": "Do you offer SEO in London?",
+  "service": 0,
+  "location": 0,
+  "query_id": "optional-client-correlation-id"
+}
+```
+
+**Example response (200, `mode=list`):**
+
+```json
+{
+  "query_id": "550e8400-e29b-41d4-a716-446655440000",
+  "query": "Do you offer SEO in London?",
+  "mode": "list",
+  "results": [
+    {
+      "name": "Yes, we offer SEO Consultancy in London.",
+      "url": "https://example.com/",
+      "site": "example.com",
+      "score": 0.95,
+      "description": "Yes, we offer SEO Consultancy in London.",
+      "schema_object": { "@type": "Answer", "text": "..." }
+    }
+  ]
+}
+```
+
+Anonymous clients are rate-limited (same policy family as REST reads). Requires the answer engine to be available (Pro/licensing as for `/answers?query=`).
+
+---
+
+#### MCP ARD and server card
+
+**AI Layer → Settings → AI Discovery → MCP ARD catalog** + **MCP public read tools**
+
+Requires WordPress **6.9+**, the **MCP Adapter** plugin, and public read tools enabled. AI Layer does not implement MCP transport — the Adapter does.
+
+| Artifact | URL |
+|----------|-----|
+| ARD manifest | `/.well-known/ard.json` |
+| Legacy alias | `/.well-known/ai-catalog.json` |
+| Server card | `GET /wp-json/ai-layer/v1/mcp-server-card` |
+
+The card lists public tool names (e.g. `ai-layer-ask-site`, `ai-layer-list-services`) and the Adapter stream URL. Write tools require authenticated MCP sessions with `wpail_manage_content`.
+
+---
+
+#### Agent skills index
+
+**AI Layer → Settings → AI Discovery → Agent skills index**
+
+| URL | Content |
+|-----|---------|
+| `/.well-known/agent-skills/index.json` | Index of available skills |
+| `/.well-known/agent-skills/ask-this-business/SKILL.md` | Markdown instructions: endpoints, ask flow, SHA-256 digest in index |
+
+---
+
+#### Agent search — `/.well-known/search`
+
+Cloudflare [Search for Agents](https://developers.cloudflare.com/ai-search/how-to/search-for-agents/)-compatible search at `/.well-known/search`, backed by approved entity matches and the answer engine — **Markdown by default**, JSON with `Accept: application/json`. REST mirror: `GET|POST /wp-json/ai-layer/v1/search`. Toggle in **Settings → AI Discovery → Agent search**.
+
+`GET /.well-known/search?q=Do+you+offer+SEO` · `X-AI-Layer: search` header on responses.
+
+Full spec and roadmap: [`docs/well-known-search.md`](docs/well-known-search.md).
+
+---
+
+#### Markdown content negotiation
+
+On `/ai-layer` and `/ai-layer/knowledge` HTML routes, send:
+
+```
+Accept: text/markdown
+```
+
+The server returns Markdown (`Content-Type: text/markdown`) instead of HTML. Stable `.md` URLs (`/ai-layer.md`, `/ai-layer/knowledge.md`) remain available.
+
 ---
 
 #### `<head>` link tags
 
-AI Layer injects up to five `<link>` tags into every front-end page `<head>` (conditional on discovery mode and llms.txt / knowledge page settings):
+AI Layer injects discovery `<link>` tags into every front-end page `<head>` when enabled (conditional on discovery mode, feature toggles, and llms.txt / knowledge settings):
 
 ```html
 <!-- Standard service discovery -->
@@ -702,9 +829,13 @@ AI Layer injects up to five `<link>` tags into every front-end page `<head>` (co
 
 <!-- Knowledge page (when enabled) -->
 <link rel="alternate" type="text/html" href="https://example.com/ai-layer/knowledge" title="AI Layer business knowledge">
+
+<!-- Agent discovery (when enabled) -->
+<link rel="nlweb" href="https://example.com/ask">
+<link rel="ard" href="https://example.com/.well-known/ard.json" type="application/json">
 ```
 
-The `rel="alternate"` and `rel="service-desc"` tags follow standard web conventions for API discoverability and are understood by a growing range of AI tools.
+The `rel="alternate"` and `rel="service-desc"` tags follow standard web conventions for API discoverability and are understood by a growing range of AI tools. `rel="nlweb"` advertises the callable ask surface; `rel="ard"` advertises the MCP ARD catalog.
 
 ---
 
@@ -845,6 +976,11 @@ When Yoast SEO is active, the sitemap is automatically injected into Yoast's sit
 | Knowledge page (Markdown) | `/ai-layer/knowledge.md` | Yes (same toggle as HTML) |
 | XML sitemap | `/ai-layer-sitemap.xml` + Yoast index | Yes |
 | `/.well-known/ai-layer` | Standard well-known endpoint | Follows discovery mode setting |
+| NLWeb ask | `POST /ask` + REST `/ask` | Yes (NLWeb POST /ask) |
+| MCP ARD | `/.well-known/ard.json` | Yes (MCP ARD catalog; requires Adapter) |
+| MCP server card | REST `/mcp-server-card` | Yes (same toggle as ARD) |
+| Agent skills | `/.well-known/agent-skills/*` | Yes (Agent skills index) |
+| Markdown negotiation | `Accept: text/markdown` on `/ai-layer`, `/ai-layer/knowledge` | Always when pages enabled |
 | `llms.txt` | `/llms.txt` | AI Layer → llms.txt settings |
 | `ai.txt` | `/ai.txt` | AI Layer → AI.txt settings |
 
@@ -983,7 +1119,7 @@ curl -X POST https://strivewp.com/wp-json/ai-layer/v1/services \
 
 ### GET `/manifest` — Manifest
 
-The semantic manifest for the entire AI Layer API. Returns a structured JSON document describing the site, all active endpoints with their full URLs, the answer engine's query capabilities, discovery pointers (well-known, llms.txt, sitemap, /ai-layer page), and authentication requirements.
+The semantic manifest for the entire AI Layer API. Returns a structured JSON document describing the site, all active endpoints with their full URLs, the answer engine's query capabilities, discovery pointers (well-known, llms.txt, sitemap, /ai-layer page, NLWeb `/ask`, MCP ARD, agent skills when enabled), and authentication requirements.
 
 This is the **recommended first request** for any agent or integration that has discovered AI Layer and needs to understand what is available.
 
@@ -994,7 +1130,7 @@ This is the **recommended first request** for any agent or integration that has 
   "description": "We help businesses grow.",
   "website": "https://example.com",
   "version": "1.0",
-  "ai_layer_version": "1.5.0",
+  "ai_layer_version": "1.7.0",
   "language": "en-GB",
   "updated_at": "2025-11-01T14:22:00Z",
   "entities": {
@@ -1014,7 +1150,13 @@ This is the **recommended first request** for any agent or integration that has 
     "knowledge_markdown": "https://example.com/ai-layer/knowledge.md",
     "knowledge_indexing": "noindex",
     "sitemap":            "https://example.com/ai-layer-sitemap.xml",
-    "llms_txt":           "https://example.com/llms.txt"
+    "llms_txt":           "https://example.com/llms.txt",
+    "ask":                "https://example.com/ask",
+    "nlweb":              "https://example.com/ask",
+    "ard":                "https://example.com/.well-known/ard.json",
+    "ai_catalog":         "https://example.com/.well-known/ai-catalog.json",
+    "mcp_server_card":    "https://example.com/wp-json/ai-layer/v1/mcp-server-card",
+    "agent_skills":       "https://example.com/.well-known/agent-skills/index.json"
   },
   "relationships": {
     "services.related_faqs":      true,
@@ -1062,7 +1204,7 @@ Suitable for:
   "openapi": "3.1.0",
   "info": {
     "title": "AI Layer — Acme Ltd",
-    "version": "1.5.0",
+    "version": "1.7.0",
     "description": "Structured business knowledge API."
   },
   "servers": [{ "url": "https://example.com/wp-json/ai-layer/v1" }],
@@ -1836,6 +1978,23 @@ GET /wp-json/ai-layer/v1/answers?query=Do+you+offer+SEO+audits+in+Manchester
 **Confidence values:** `high`, `medium`, `low`  
 **Source values:** `manual` (authored Answer matched), `faq` (assembled from FAQ), `dynamic` (assembled without FAQ match)
 
+See also **POST `/ask`** under [NLWeb `POST /ask`](#nlweb-post-ask) for the NLWeb JSON envelope (same engine, different response shape).
+
+---
+
+### POST `/ask` *(NLWeb)*
+
+When **NLWeb POST /ask** is enabled. Same engine and licensing as `GET /answers?query=`. Returns NLWeb `mode=list` JSON (not the standard REST `data` envelope).
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `query` | string | Yes | Natural language question |
+| `service` | integer | No | Service ID hint |
+| `location` | integer | No | Location ID hint |
+| `query_id` | string | No | Client correlation ID; generated if omitted |
+
+Supports `POST` with JSON body at `/wp-json/ai-layer/v1/ask` or site-root `/ask`.
+
 ---
 
 ### GET `/answers/{id}`
@@ -2000,23 +2159,22 @@ Abilities are registered under the `ai-layer/` namespace. The MCP Adapter conver
 | Tool | Description |
 |------|-------------|
 | `ai-layer-query-answers` | Run a natural-language query through the answer engine; returns a structured answer assembled from your authored Answers, FAQs, services, locations, proof, and actions |
+| `ai-layer-ask-site` | NLWeb-friendly alias for the answer engine (same behaviour as `query-answers`) |
 
 ---
 
 ### Permissions
 
-| Tool category | Capability required |
-|---------------|---------------------|
-| Read tools (list, get, query) | Logged-in user (enforced at the MCP Adapter transport level) |
-| Write tools (create, update) | `edit_posts` (Editor role or above) |
-| Delete tools | `delete_posts` |
-| `ai-layer-query-answers` | AI Layer Pro (`Features::answers_enabled()`) |
+| Tool category | Capability required | Public MCP server |
+|---------------|---------------------|-------------------|
+| Read tools (list, get, query, ask-site) | `true` (anonymous) when answers enabled | Yes when **MCP public tools** is on in Settings |
+| Write tools (create, update, delete) | `wpail_manage_content` | No — never exposed publicly |
 
 ---
 
 ### How it works
 
-AI Layer hooks into `wp_abilities_api_init` and calls `wp_register_ability()` for each tool. Each ability carries `meta.mcp.public = true`, which signals the MCP Adapter to include it in the default server's tool list. The MCP Adapter handles the protocol, JSON-RPC transport, session management, and tool name sanitisation — AI Layer only provides the business logic.
+AI Layer hooks into `wp_abilities_api_init` and calls `wp_register_ability()` for each tool. Read-only abilities set `meta.mcp.public` when **Settings → AI Discovery → MCP public tools** is enabled; write/delete abilities never do. The MCP Adapter handles the protocol, JSON-RPC transport, session management, and tool name sanitisation — AI Layer only provides the business logic. ARD discovery is published at `/.well-known/ard.json` with a server card at `GET /wp-json/ai-layer/v1/mcp-server-card`.
 
 If `wp_register_ability()` is not available (WordPress < 6.9 without the MCP Adapter plugin), the abilities are silently skipped and no errors are thrown.
 
@@ -2062,7 +2220,7 @@ All CPT metadata is stored as a single JSON blob per post. Schema versioning is 
 ### Constants
 
 ```php
-WPAIL_VERSION          // '1.5.0'
+WPAIL_VERSION          // '1.7.0'
 WPAIL_REST_NS          // 'ai-layer/v1'
 WPAIL_META_KEY         // '_wpail_data'
 WPAIL_OPT_BUSINESS     // 'wpail_business_profile'
@@ -2185,6 +2343,20 @@ Agents that inspect the spec before consuming the API can identify and handle th
 ---
 
 ## Changelog
+
+### 1.8.0
+
+- **Agent search** — `/.well-known/search` (Markdown/JSON) and REST `/search`; Cloudflare Search for Agents shape; entity-ranked results from the answer engine
+- **agent:* tags** — HTML `<head>` and Markdown front matter; clash-aware discovery and Site Health probe
+
+### 1.7.0
+
+- **NLWeb /ask** — `POST /ask` and REST `/ask` run the same rules-based answer engine; `rel="nlweb"` in `<head>` and HTTP `Link` headers when enabled
+- **MCP** — public read-only tools only (`ask-site`, list/get, query-answers); write tools require authentication; ARD catalog at `/.well-known/ard.json` and MCP server card REST endpoint
+- **Agent skills** — `/.well-known/agent-skills/index.json` plus `ask-this-business` SKILL.md with endpoint guidance and SHA-256 digest
+- **Markdown negotiation** — discovery HTML URLs honor `Accept: text/markdown`
+- **Documentation** — readme, README, Help & Docs, Setup Wizard, and Setup progress checklist updated for agent discovery
+- **WebMCP & Content-Usage** — optional primary Action form WebMCP attributes; experimental Content-Usage response header
 
 ### 1.6.0
 

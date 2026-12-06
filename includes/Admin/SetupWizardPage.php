@@ -29,10 +29,7 @@ use WPAIL\Support\Sanitizer;
 use WPAIL\Licensing\Features;
 use WPAIL\LLMsTxt\ConflictDetector;
 use WPAIL\LLMsTxt\LLMsTxtSettings;
-use WPAIL\LLMsTxt\LLMsTxtController;
 use WPAIL\AiTxt\AiTxtSettings;
-use WPAIL\AiTxt\AiTxtController;
-use WPAIL\WellKnown\AiLayerController;
 
 class SetupWizardPage {
 
@@ -177,38 +174,18 @@ class SetupWizardPage {
 			return;
 		}
 
-		// Discovery mode + head links (main settings option).
 		$settings = get_option( WPAIL_OPT_SETTINGS, [] );
 		if ( ! is_array( $settings ) ) {
 			$settings = [];
 		}
-		$mode = sanitize_key( $_POST['ai_discovery_mode'] ?? '' );
-		$settings[ SettingsPage::SETTING_AI_DISCOVERY_MODE ] = in_array(
-			$mode,
-			[ SettingsPage::AI_DISCOVERY_WELL_KNOWN, SettingsPage::AI_DISCOVERY_LLMSTXT ],
-			true
-		) ? $mode : SettingsPage::AI_DISCOVERY_WELL_KNOWN;
-		$settings[ SettingsPage::SETTING_HEAD_LINKS_ENABLED ]       = ! empty( $_POST['head_links_enabled'] );
-		$settings[ SettingsPage::SETTING_ROBOTS_INJECTION_ENABLED ] = ! empty( $_POST['robots_injection_enabled'] );
-		$settings[ SettingsPage::SETTING_HTTP_HEADERS_ENABLED ]     = ! empty( $_POST['http_headers_enabled'] );
-		$settings[ SettingsPage::SETTING_AI_LAYER_PAGE_ENABLED ]    = ! empty( $_POST['ai_layer_page_enabled'] );
-		$settings[ SettingsPage::SETTING_KNOWLEDGE_PAGE_ENABLED ]   = ! empty( $_POST['knowledge_page_enabled'] );
-		$settings[ SettingsPage::SETTING_KNOWLEDGE_PAGE_NOINDEX ]     = ! empty( $_POST['knowledge_page_noindex'] );
-		$settings[ SettingsPage::SETTING_SITEMAP_ENABLED ]          = ! empty( $_POST['sitemap_enabled'] );
+
+		$post             = (array) wp_unslash( $_POST );
+		$discovery_patch  = DiscoverySettingsView::patch_settings_from_post( $post, $settings, true );
+		$settings         = array_merge( $settings, $discovery_patch );
 		update_option( WPAIL_OPT_SETTINGS, $settings );
 
-		$llms            = LLMsTxtSettings::get_all();
-		$llms['enabled'] = ! empty( $_POST['llmstxt_enabled'] );
-		LLMsTxtSettings::save( $llms );
-
-		$aitxt            = AiTxtSettings::get_all();
-		$aitxt['enabled'] = ! empty( $_POST['aitxt_enabled'] );
-		AiTxtSettings::save( $aitxt );
-
-		LLMsTxtController::flush_cache();
-		AiTxtController::flush_cache();
-		AiLayerController::flush_cache();
-		\WPAIL\Discovery\KnowledgePage::flush_cache();
+		DiscoverySettingsView::save_llms_and_aitxt_from_post( $post );
+		DiscoverySettingsView::flush_discovery_caches( true );
 		flush_rewrite_rules();
 
 		wp_safe_redirect(
@@ -551,29 +528,17 @@ class SetupWizardPage {
 	}
 
 	private static function render_discovery( bool $has_woo ): void {
-		$discovery_mode    = SettingsPage::get( SettingsPage::SETTING_AI_DISCOVERY_MODE, SettingsPage::AI_DISCOVERY_WELL_KNOWN );
-		$head_links        = SettingsPage::get( SettingsPage::SETTING_HEAD_LINKS_ENABLED, true );
-		$robots_injection  = SettingsPage::get( SettingsPage::SETTING_ROBOTS_INJECTION_ENABLED, true );
-		$http_headers      = SettingsPage::get( SettingsPage::SETTING_HTTP_HEADERS_ENABLED, true );
-		$ai_layer_page     = SettingsPage::get( SettingsPage::SETTING_AI_LAYER_PAGE_ENABLED, true );
-		$knowledge_page    = SettingsPage::get( SettingsPage::SETTING_KNOWLEDGE_PAGE_ENABLED, true );
-		$knowledge_noindex = SettingsPage::get( SettingsPage::SETTING_KNOWLEDGE_PAGE_NOINDEX, SettingsPage::DEFAULT_KNOWLEDGE_PAGE_NOINDEX );
-		$sitemap_enabled   = SettingsPage::get( SettingsPage::SETTING_SITEMAP_ENABLED, true );
-		$llmstxt_enabled   = (bool) LLMsTxtSettings::get( 'enabled', true );
-		$aitxt_enabled     = (bool) AiTxtSettings::get( 'enabled', false );
-		$llms_url          = home_url( '/llms.txt' );
-		$aitxt_url         = home_url( '/ai.txt' );
-		$conflicts         = ( new ConflictDetector() )->get_conflicts();
-		$llms_conflicts    = array_filter(
+		$conflicts      = ( new ConflictDetector() )->get_conflicts();
+		$llms_conflicts = array_filter(
 			$conflicts,
 			static fn( array $c ): bool => in_array( $c['severity'] ?? '', [ 'error', 'warning' ], true )
 		);
-		$back_step         = $has_woo ? self::STEP_WOOCOMMERCE : self::STEP_PROFILE;
+		$back_step      = $has_woo ? self::STEP_WOOCOMMERCE : self::STEP_PROFILE;
 		?>
 		<div class="wpail-wizard__body">
 
 			<h2><?php esc_html_e( 'AI Discovery', 'ai-layer' ); ?></h2>
-			<p><?php esc_html_e( 'Configure how AI agents and crawlers find your structured data — endpoint routing, discovery signals, and standard AI files.', 'ai-layer' ); ?></p>
+			<p><?php esc_html_e( 'Turn on llms.txt and your knowledge export so agents can find your data. Other discovery options use recommended defaults — change them anytime in Settings.', 'ai-layer' ); ?></p>
 
 			<?php foreach ( $llms_conflicts as $conflict ) : ?>
 				<div class="notice notice-<?php echo 'error' === ( $conflict['severity'] ?? '' ) ? 'error' : 'warning'; ?> inline" style="margin:0 0 16px;">
@@ -585,171 +550,7 @@ class SetupWizardPage {
 				<?php wp_nonce_field( self::NONCE_DISCOVERY, 'wpail_wizard_discovery_nonce' ); ?>
 				<input type="hidden" name="wpail_wizard_action" value="save_discovery">
 
-				<h3 style="margin-top: 20px;"><?php esc_html_e( 'Endpoint discovery mode', 'ai-layer' ); ?></h3>
-
-				<div class="wpail-wizard__field" style="align-items: flex-start;">
-					<label class="wpail-wizard__field-check" style="align-items: flex-start; padding-top: 2px;">
-						<input type="radio" name="ai_discovery_mode" value="<?php echo esc_attr( SettingsPage::AI_DISCOVERY_WELL_KNOWN ); ?>"
-							<?php checked( $discovery_mode, SettingsPage::AI_DISCOVERY_WELL_KNOWN ); ?>>
-						<span class="wpail-wizard__field-label">
-							<?php esc_html_e( '/.well-known/ai-layer', 'ai-layer' ); ?>
-							<span class="wpail-badge wpail-badge--new" style="background:#edfaef;color:#00a32a;border:1px solid #b8e6bf;"><?php esc_html_e( 'Recommended', 'ai-layer' ); ?></span>
-						</span>
-					</label>
-					<div class="wpail-wizard__field-body">
-						<p class="description"><?php esc_html_e( 'Serves a canonical JSON document at a standard well-known URL. llms.txt links to it as a pointer rather than duplicating all endpoints.', 'ai-layer' ); ?></p>
-					</div>
-				</div>
-
-				<div class="wpail-wizard__field" style="align-items: flex-start;">
-					<label class="wpail-wizard__field-check" style="align-items: flex-start; padding-top: 2px;">
-						<input type="radio" name="ai_discovery_mode" value="<?php echo esc_attr( SettingsPage::AI_DISCOVERY_LLMSTXT ); ?>"
-							<?php checked( $discovery_mode, SettingsPage::AI_DISCOVERY_LLMSTXT ); ?>>
-						<span class="wpail-wizard__field-label"><?php esc_html_e( 'llms.txt only', 'ai-layer' ); ?></span>
-					</label>
-					<div class="wpail-wizard__field-body">
-						<p class="description"><?php esc_html_e( 'Lists all endpoints directly inside llms.txt. The /.well-known/ai-layer URL will not respond.', 'ai-layer' ); ?></p>
-					</div>
-				</div>
-
-				<hr style="margin: 4px 0 8px; border: none; border-top: 1px solid #f0f0f1;">
-
-				<div class="wpail-wizard__field">
-					<label class="wpail-wizard__field-check">
-						<input type="checkbox" name="head_links_enabled" value="1"
-							<?php checked( $head_links ); ?>>
-						<span class="wpail-wizard__field-label"><?php esc_html_e( 'Add discovery link tags to every page', 'ai-layer' ); ?></span>
-					</label>
-					<div class="wpail-wizard__field-body">
-						<p class="description">
-							<?php
-							printf(
-								/* translators: 1: rel="ai-layer" 2: rel="llms-txt" 3: <head> */
-								esc_html__( 'Injects %1$s and %2$s tags into the page %3$s. Helps crawlers find your data without needing to know the URLs in advance.', 'ai-layer' ),
-								'<code>rel="ai-layer"</code>',
-								'<code>rel="llms-txt"</code>',
-								'<code>&lt;head&gt;</code>'
-							);
-							?>
-						</p>
-					</div>
-				</div>
-
-				<div class="wpail-wizard__field">
-					<label class="wpail-wizard__field-check">
-						<input type="checkbox" name="robots_injection_enabled" value="1"
-							<?php checked( $robots_injection ); ?>>
-						<span class="wpail-wizard__field-label"><?php esc_html_e( 'Inject discovery directives into robots.txt', 'ai-layer' ); ?></span>
-					</label>
-					<div class="wpail-wizard__field-body">
-						<p class="description"><?php esc_html_e( 'Appends AI-Layer: directives to your dynamically generated robots.txt so crawlers can find the manifest without parsing HTML.', 'ai-layer' ); ?></p>
-					</div>
-				</div>
-
-				<div class="wpail-wizard__field">
-					<label class="wpail-wizard__field-check">
-						<input type="checkbox" name="http_headers_enabled" value="1"
-							<?php checked( $http_headers ); ?>>
-						<span class="wpail-wizard__field-label"><?php esc_html_e( 'Send HTTP discovery headers', 'ai-layer' ); ?></span>
-					</label>
-					<div class="wpail-wizard__field-body">
-						<p class="description"><?php esc_html_e( 'Outputs Link: rel="service" and X-AI-Layer headers on every frontend response so agents can find AI Layer without reading the page.', 'ai-layer' ); ?></p>
-					</div>
-				</div>
-
-				<div class="wpail-wizard__field">
-					<label class="wpail-wizard__field-check">
-						<input type="checkbox" name="ai_layer_page_enabled" value="1"
-							<?php checked( $ai_layer_page ); ?>>
-						<span class="wpail-wizard__field-label"><?php esc_html_e( 'Enable /ai-layer discovery page', 'ai-layer' ); ?></span>
-					</label>
-					<div class="wpail-wizard__field-body">
-						<p class="description"><?php esc_html_e( 'Serves a human and agent-readable endpoint listing at /ai-layer (HTML) and /ai-layer.md (Markdown).', 'ai-layer' ); ?></p>
-					</div>
-				</div>
-
-				<div class="wpail-wizard__field">
-					<label class="wpail-wizard__field-check">
-						<input type="checkbox" name="knowledge_page_enabled" value="1"
-							<?php checked( $knowledge_page ); ?>>
-						<span class="wpail-wizard__field-label"><?php esc_html_e( 'Enable /ai-layer/knowledge export', 'ai-layer' ); ?></span>
-					</label>
-					<div class="wpail-wizard__field-body">
-						<p class="description">
-							<?php
-							printf(
-								/* translators: 1: HTML knowledge URL, 2: Markdown knowledge URL */
-								esc_html__( 'Publishes your complete business knowledge — profile, services, FAQs, locations, proof, actions, and relationships — as one crawlable page at %1$s (HTML) and %2$s (Markdown). Recommended for AI crawlers and search indexing.', 'ai-layer' ),
-								'<code>' . esc_html( home_url( '/ai-layer/knowledge' ) ) . '</code>',
-								'<code>' . esc_html( home_url( '/ai-layer/knowledge.md' ) ) . '</code>'
-							);
-							?>
-						</p>
-						<label class="wpail-wizard__field-check" style="margin-top:10px;">
-							<input type="checkbox" name="knowledge_page_noindex" value="1"
-								<?php checked( $knowledge_noindex ); ?>
-								<?php disabled( ! $knowledge_page ); ?>>
-							<span class="wpail-wizard__field-label"><?php esc_html_e( 'Discourage search indexing (noindex)', 'ai-layer' ); ?></span>
-						</label>
-						<p class="description"><?php esc_html_e( 'Prevents duplicate content in search results while keeping the page available for AI crawlers and llms.txt. On by default — uncheck only if you want this URL indexed.', 'ai-layer' ); ?></p>
-					</div>
-				</div>
-
-				<div class="wpail-wizard__field">
-					<label class="wpail-wizard__field-check">
-						<input type="checkbox" name="sitemap_enabled" value="1"
-							<?php checked( $sitemap_enabled ); ?>>
-						<span class="wpail-wizard__field-label"><?php esc_html_e( 'Enable AI Layer sitemap', 'ai-layer' ); ?></span>
-					</label>
-					<div class="wpail-wizard__field-body">
-						<p class="description"><?php esc_html_e( 'Serves a dedicated XML sitemap at /ai-layer-sitemap.xml listing the manifest, knowledge page, and key endpoints. Added to the Yoast sitemap index automatically when Yoast is active.', 'ai-layer' ); ?></p>
-					</div>
-				</div>
-
-				<h3 style="margin-top: 28px;"><?php esc_html_e( 'Standard AI files', 'ai-layer' ); ?></h3>
-				<p class="description" style="margin-bottom: 16px;">
-					<?php esc_html_e( 'Served dynamically at your site root — no files are written to disk. Fine-tune content on the full settings pages later.', 'ai-layer' ); ?>
-				</p>
-
-				<div class="wpail-wizard__file-cards">
-					<div class="wpail-wizard__file-card wpail-wizard__file-card--featured">
-						<div class="wpail-wizard__file-card-head">
-							<label class="wpail-wizard__field-check">
-								<input type="checkbox" name="llmstxt_enabled" value="1" <?php checked( $llmstxt_enabled ); ?>>
-								<span class="wpail-wizard__field-label"><?php esc_html_e( 'Enable llms.txt', 'ai-layer' ); ?></span>
-							</label>
-							<span class="wpail-badge wpail-badge--new"><?php esc_html_e( 'Recommended', 'ai-layer' ); ?></span>
-						</div>
-						<p class="description">
-							<?php esc_html_e( 'A machine-readable index at /llms.txt that points AI crawlers to your /ai-layer/knowledge export, REST endpoints, and key pages.', 'ai-layer' ); ?>
-						</p>
-						<p class="wpail-wizard__file-url">
-							<code><?php echo esc_html( $llms_url ); ?></code>
-						</p>
-						<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_llmstxt' ) ); ?>" class="button button-secondary">
-							<?php esc_html_e( 'Configure llms.txt', 'ai-layer' ); ?>
-						</a>
-					</div>
-
-					<div class="wpail-wizard__file-card">
-						<div class="wpail-wizard__file-card-head">
-							<label class="wpail-wizard__field-check">
-								<input type="checkbox" name="aitxt_enabled" value="1" <?php checked( $aitxt_enabled ); ?>>
-								<span class="wpail-wizard__field-label"><?php esc_html_e( 'Enable AI.txt', 'ai-layer' ); ?></span>
-							</label>
-							<span class="wpail-badge wpail-badge--beta"><?php esc_html_e( 'Beta', 'ai-layer' ); ?></span>
-						</div>
-						<p class="description">
-							<?php esc_html_e( 'Declares crawling, training, and attribution preferences for AI agents at /ai.txt.', 'ai-layer' ); ?>
-						</p>
-						<p class="wpail-wizard__file-url">
-							<code><?php echo esc_html( $aitxt_url ); ?></code>
-						</p>
-						<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_aitxt' ) ); ?>" class="button button-secondary">
-							<?php esc_html_e( 'Configure AI.txt', 'ai-layer' ); ?>
-						</a>
-					</div>
-				</div>
+				<?php DiscoverySettingsView::render( DiscoverySettingsView::LAYOUT_WIZARD ); ?>
 
 				<div class="wpail-wizard__nav">
 					<button type="submit" class="button button-primary">
@@ -1134,4 +935,5 @@ class SetupWizardPage {
 
 		return $steps;
 	}
+
 }

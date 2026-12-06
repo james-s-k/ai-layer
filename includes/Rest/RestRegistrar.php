@@ -44,6 +44,9 @@ class RestRegistrar {
 		( new ProofController() )->register_routes();
 		( new ActionsController() )->register_routes();
 		( new AnswersController() )->register_routes();
+		( new NlwebAskRestController() )->register_routes();
+		( new SearchRestController() )->register_routes();
+		( new McpServerCardController() )->register_routes();
 
 		if ( SettingsPage::get( SettingsPage::SETTING_PRODUCTS_ENABLED ) && class_exists( 'WooCommerce' ) ) {
 			( new ProductsController() )->register_routes();
