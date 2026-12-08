@@ -60,6 +60,7 @@ use WPAIL\Discovery\Search\AgentSearchMetaInjector;
 use WPAIL\Discovery\Search\SearchProbeCron;
 use WPAIL\Discovery\Search\WellKnownSearchController;
 use WPAIL\Admin\AgentSearchAdminNotice;
+use WPAIL\Health\DiscoveryEndpointsSiteHealth;
 use WPAIL\Health\SearchEndpointSiteHealth;
 use WPAIL\Discovery\SitemapController;
 use WPAIL\Discovery\WebMcp\WebMcpInjector;
@@ -195,6 +196,7 @@ final class Plugin {
 		( new McpAvailabilityNotice() )->register();
 		( new AgentSearchAdminNotice() )->register();
 		( new SearchEndpointSiteHealth() )->register();
+		( new DiscoveryEndpointsSiteHealth() )->register();
 
 		( new ServiceMetaBox() )->register();
 		( new LocationMetaBox() )->register();

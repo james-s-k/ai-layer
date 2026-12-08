@@ -12,6 +12,17 @@ Chronological record of **what changed and why**—for release notes, Help/Docs,
 
 *Target: post-1.8.x — update version when shipped and move section below.*
 
+### Setup progress checklist
+
+- **`Changed` — Recommended discovery items**  
+  MCP rows count only when MCP Adapter is active (no longer auto-complete when absent). Added well-known routing, knowledge noindex (when knowledge on), and agent search meta (when search on). **Why:** 25/25 could disagree with Overview and Settings.
+
+
+### Overview page layout
+
+- **`Changed` — Overview information architecture**  
+  Merged the duplicate **AI discovery** toggle grid and **live endpoint checks** into one sidebar card (`OverviewDiscoveryPanel`: HTTP checks + conflicts + compact “Also” line). Main column is **setup → slim AI discovery strip (status + link to Settings) → content cards → collapsed REST reference**. Removed “How it works”; schema is one line. **Why:** the dashboard was long and repeated the same story twice.
+
 ### Discovery admin: shared UI and simpler Setup Wizard
 
 - **`Changed` — Shared discovery settings view**  
@@ -21,7 +32,10 @@ Chronological record of **what changed and why**—for release notes, Help/Docs,
   Green / orange / red badges plus amber caveats on discovery toggles (`DiscoveryGuidance`). **Why:** many toggles default on; owners need at-a-glance “recommended vs optional vs caution” without reading every paragraph.
 
 - **`Changed` — Setup Wizard discovery step (minimal)**  
-  Wizard now focuses on **llms.txt** and **knowledge export** (+ noindex). Endpoint mode, AI.txt, site-wide signal toggles, and per-agent toggles are **read-only summaries** with links to Settings. MCP rows hidden unless MCP Adapter is active (no disabled checkboxes). **Why:** first-run setup was overwhelming; safe defaults stay on; power users tune in Settings.
+  Wizard now focuses on **llms.txt** and **knowledge export** (+ noindex) in two side-by-side cards, with a compact “already on” defaults box and one Settings link. Endpoint mode, AI.txt, site-wide signal toggles, and per-agent toggles are **read-only summaries** with links to Settings. MCP rows hidden unless MCP Adapter is active (no disabled checkboxes). **Why:** first-run setup was overwhelming; safe defaults stay on; power users tune in Settings.
+
+- **`Changed` — Setup Wizard “Add content” finish step**  
+  Replaced milestone wall of text, file-status grid, and icon-heavy choice cards with two path cards (AI Import / manual), a compact link checklist when manual, and collapsed optional file tuning. **Why:** step 6 duplicated progress stats and buried the real next action.
 
 - **`Changed` — Agent search admin notices**  
   Success banners for “search is serving” removed; **warnings only** (clash, misconfiguration). Not shown on the wizard. **Why:** noisy green notices duplicated information already in discovery UI / Site Health.
@@ -34,6 +48,12 @@ Chronological record of **what changed and why**—for release notes, Help/Docs,
 
 - **`Internal` — Discovery section order (Settings)**  
   Aligned order: routing → files (readme links) → published pages → signals → agent surfaces → experimental. **Why:** match mental model “URL → broadcast → agents.”
+
+- **`Added` — Discovery endpoint Site Health bundle**  
+  New test **AI Layer discovery endpoints** (manifest, llms.txt, well-known, knowledge when enabled + llms config conflicts). **Why:** AJ-style “prove it over HTTP” for *our* URLs only—no 34-check scanner. See [discovery-health-checks.md](discovery-health-checks.md).
+
+- **`Added` — docs/discovery-health-checks.md**  
+  Policy for what we check vs what we deliberately skip (post Markdown, bot matrix, ora score). **Why:** website and future features stay scoped to structured-knowledge product.
 
 ---
 

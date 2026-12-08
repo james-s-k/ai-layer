@@ -11,11 +11,12 @@ Covers formatter/meta/MCP meta/llms/WP page append logic — not live HTTP.
 2. Admin smoke (≈5 min)
 Where	What to confirm
 AI Layer → Overview
-Discovery block: toggles match Settings; Agent search “Try” returns Markdown; clash/plain-permalink badges make sense
+**Agent discovery** sidebar: HTTP table matches enabled features (6 rows when all on); Yoast/llms conflicts once only; **Re-run checks** refreshes; **Also:** line matches optional toggles (AI.txt, /ask, skills, noindex). REST reference collapsed by default; manifest/API docs links work.
 Setup Wizard → Manual checklist
 Discovery items (MCP, NLWeb, skills, etc.) show complete when enabled
 Tools → Site Health → Status
 “AI Layer agent search endpoint” — good / REST mirror / clash messaging. If HTTP self-check times out on MAMP, re-run after plugin update (inline probe) or open `/.well-known/search?q=ai-layer-check` in the browser.
+“AI Layer discovery endpoints” — manifest, llms.txt (if on), well-known (if mode), knowledge (if on); llms physical-file / plain-permalink conflicts show as critical when llms enabled.
 AI Layer → Answer Engine Test
 Same query returns a real answer (core engine)
 AI Layer → Help

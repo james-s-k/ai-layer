@@ -118,8 +118,9 @@ class AiSettings {
 				echo '<optgroup label="' . esc_attr( $group_label ) . '">';
 			}
 			printf(
-				'<option value="%s" %s>%s (%s)</option>',
+				'<option value="%s" data-provider="%s" %s>%s (%s)</option>',
 				esc_attr( $model_id ),
+				esc_attr( $info['provider'] ),
 				selected( $selected, $model_id, false ),
 				esc_html( $info['name'] ),
 				esc_html( $info['speed'] )

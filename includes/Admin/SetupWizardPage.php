@@ -28,8 +28,6 @@ use WPAIL\Support\FieldDefinitions;
 use WPAIL\Support\Sanitizer;
 use WPAIL\Licensing\Features;
 use WPAIL\LLMsTxt\ConflictDetector;
-use WPAIL\LLMsTxt\LLMsTxtSettings;
-use WPAIL\AiTxt\AiTxtSettings;
 
 class SetupWizardPage {
 
@@ -538,19 +536,18 @@ class SetupWizardPage {
 		<div class="wpail-wizard__body">
 
 			<h2><?php esc_html_e( 'AI Discovery', 'ai-layer' ); ?></h2>
-			<p><?php esc_html_e( 'Turn on llms.txt and your knowledge export so agents can find your data. Other discovery options use recommended defaults — change them anytime in Settings.', 'ai-layer' ); ?></p>
-
-			<?php foreach ( $llms_conflicts as $conflict ) : ?>
-				<div class="notice notice-<?php echo 'error' === ( $conflict['severity'] ?? '' ) ? 'error' : 'warning'; ?> inline" style="margin:0 0 16px;">
-					<p><?php echo wp_kses_post( $conflict['message'] ); ?></p>
-				</div>
-			<?php endforeach; ?>
+			<p class="wpail-wizard__step-tagline"><?php esc_html_e( 'Pick how agents find your data. Two choices below — the rest ships with safe defaults.', 'ai-layer' ); ?></p>
 
 			<form method="post" action="">
 				<?php wp_nonce_field( self::NONCE_DISCOVERY, 'wpail_wizard_discovery_nonce' ); ?>
 				<input type="hidden" name="wpail_wizard_action" value="save_discovery">
 
-				<?php DiscoverySettingsView::render( DiscoverySettingsView::LAYOUT_WIZARD ); ?>
+				<?php
+				DiscoverySettingsView::render(
+					DiscoverySettingsView::LAYOUT_WIZARD,
+					[ 'conflicts' => array_values( $llms_conflicts ) ]
+				);
+				?>
 
 				<div class="wpail-wizard__nav">
 					<button type="submit" class="button button-primary">
@@ -582,105 +579,105 @@ class SetupWizardPage {
 		<div class="wpail-wizard__body">
 
 			<h2><?php esc_html_e( 'AI Setup', 'ai-layer' ); ?></h2>
-			<p>
-				<?php esc_html_e( 'Optional but recommended if you want to use AI Import. Connect a provider and choose a model — you can skip and add entities manually instead.', 'ai-layer' ); ?>
+			<p class="wpail-wizard__step-tagline">
+				<?php esc_html_e( 'For AI Import only. Choose a model (or skip and add entities manually on the next step).', 'ai-layer' ); ?>
 			</p>
 
-			<?php if ( $use_connectors && '' !== $connectors_url ) : ?>
-				<div class="notice notice-info inline" style="margin:0 0 20px;">
-					<p>
-						<?php
-						printf(
-							/* translators: %s: link to Settings → Connectors */
-							esc_html__( 'WordPress can store your AI provider keys centrally. Configure them on %s — any compatible plugin on this site can use the same connection.', 'ai-layer' ),
-							'<a href="' . esc_url( $connectors_url ) . '"><strong>' . esc_html__( 'Settings → Connectors', 'ai-layer' ) . '</strong></a>'
-						);
-						?>
-					</p>
-				</div>
-
-				<h3><?php esc_html_e( 'Provider status', 'ai-layer' ); ?></h3>
-				<ul class="wpail-wizard__found-list" style="margin-bottom:20px;">
-					<?php foreach ( AiSettings::PROVIDER_LABELS as $prov => $label ) : ?>
-						<li>
-							<strong><?php echo esc_html( $label ); ?>:</strong>
-							<?php if ( ! empty( $provider_status[ $prov ] ) ) : ?>
-								<span style="color:#00a32a;"><?php esc_html_e( 'Connected', 'ai-layer' ); ?></span>
-							<?php else : ?>
-								<span style="color:#646970;"><?php esc_html_e( 'Not configured', 'ai-layer' ); ?></span>
-							<?php endif; ?>
-						</li>
-					<?php endforeach; ?>
-				</ul>
-			<?php endif; ?>
-
-			<form method="post" action="">
+			<form method="post" action="" class="wpail-wizard__ai-form">
 				<?php wp_nonce_field( self::NONCE_AI, 'wpail_wizard_ai_nonce' ); ?>
 				<input type="hidden" name="wpail_wizard_action" value="save_ai">
 
-				<div class="wpail-wizard__field" style="align-items:flex-start;">
-					<label class="wpail-wizard__field-check" for="wpail_wizard_ai_model" style="padding-top:6px;">
-						<span class="wpail-wizard__field-label"><?php esc_html_e( 'Model', 'ai-layer' ); ?></span>
-					</label>
-					<div class="wpail-wizard__field-body">
-						<select name="wpail_ai_model" id="wpail_wizard_ai_model" style="min-width:280px;">
-							<?php AiSettings::render_model_options( $model ); ?>
-						</select>
-						<p class="description"><?php esc_html_e( 'GPT-4o Mini works well for extraction. Use a stronger model for the relationship-linking step if results are imprecise.', 'ai-layer' ); ?></p>
-					</div>
-				</div>
-
-				<?php if ( ! $use_connectors ) : ?>
-					<h3 style="margin-top:20px;"><?php esc_html_e( 'API keys', 'ai-layer' ); ?></h3>
-					<p class="description"><?php esc_html_e( 'Enter the key for the provider your chosen model uses. Keys are stored in this site\'s database.', 'ai-layer' ); ?></p>
-
-					<?php foreach ( AiSettings::PROVIDER_LABELS as $prov => $label ) : ?>
-						<?php $stored_key = AiSettings::get_local_api_key( $prov ); ?>
-						<div class="wpail-wizard__field" style="align-items:flex-start;">
-							<label class="wpail-wizard__field-check" for="wpail_wizard_ai_key_<?php echo esc_attr( $prov ); ?>" style="padding-top:6px;">
-								<span class="wpail-wizard__field-label">
-									<?php
-									/* translators: %s: provider name */
-									printf( esc_html__( '%s API Key', 'ai-layer' ), esc_html( $label ) );
-									?>
-								</span>
-							</label>
-							<div class="wpail-wizard__field-body">
-								<input type="password"
-								       id="wpail_wizard_ai_key_<?php echo esc_attr( $prov ); ?>"
-								       name="wpail_ai_key_<?php echo esc_attr( $prov ); ?>"
-								       value=""
-								       placeholder="<?php echo $stored_key ? esc_attr__( '(saved — leave blank to keep)', 'ai-layer' ) : esc_attr__( 'Paste your API key', 'ai-layer' ); ?>"
-								       style="width:340px;font-family:monospace;" />
-								<?php if ( $stored_key ) : ?>
-									<span style="color:#00a32a;margin-left:8px;">&#10003; <?php esc_html_e( 'Key saved', 'ai-layer' ); ?></span>
-								<?php endif; ?>
-							</div>
-						</div>
-					<?php endforeach; ?>
-				<?php endif; ?>
-
-				<?php if ( ! $has_key ) : ?>
-					<div class="notice notice-warning inline" style="margin:16px 0 0;">
-						<p>
+				<div class="wpail-wizard__ai-panel">
+					<div class="wpail-wizard__ai-providers" role="list">
+						<?php foreach ( AiSettings::PROVIDER_LABELS as $prov => $label ) : ?>
 							<?php
-							if ( $use_connectors ) {
+							$connected = $use_connectors
+								? ! empty( $provider_status[ $prov ] )
+								: AiSettings::is_provider_configured( $prov );
+							$is_selected_provider = $prov === $provider;
+							?>
+							<div class="wpail-wizard__ai-provider<?php echo $is_selected_provider ? ' is-for-model' : ''; ?><?php echo $connected ? ' is-connected' : ''; ?>" role="listitem" data-wpail-ai-provider="<?php echo esc_attr( $prov ); ?>">
+								<span class="wpail-wizard__ai-provider-name"><?php echo esc_html( $label ); ?></span>
+								<span class="wpail-wizard__file-status-badge <?php echo $connected ? 'is-on' : 'is-off'; ?>">
+									<?php echo esc_html( $connected ? __( 'Connected', 'ai-layer' ) : __( 'Not set', 'ai-layer' ) ); ?>
+								</span>
+							</div>
+						<?php endforeach; ?>
+					</div>
+
+					<?php if ( $use_connectors && '' !== $connectors_url ) : ?>
+						<p class="description wpail-wizard__ai-connectors-hint">
+							<?php
+							printf(
+								/* translators: %s: link to Settings → Connectors */
+								wp_kses_post( __( 'API keys live on %s.', 'ai-layer' ) ),
+								'<a href="' . esc_url( $connectors_url ) . '">' . esc_html__( 'Settings → Connectors', 'ai-layer' ) . '</a>'
+							);
+							?>
+						</p>
+					<?php endif; ?>
+
+					<label class="wpail-wizard__ai-model-label" for="wpail_wizard_ai_model">
+						<?php esc_html_e( 'Import model', 'ai-layer' ); ?>
+					</label>
+					<select name="wpail_ai_model" id="wpail_wizard_ai_model" class="wpail-wizard__ai-model-select">
+						<?php AiSettings::render_model_options( $model ); ?>
+					</select>
+					<p class="description wpail-wizard__ai-model-hint">
+						<?php esc_html_e( 'GPT-4o Mini is a good default for extraction; use a stronger model if linking step needs more precision.', 'ai-layer' ); ?>
+					</p>
+
+					<?php if ( ! $has_key ) : ?>
+						<div class="wpail-wizard__discovery-callout wpail-wizard__discovery-callout--warn" role="note">
+							<?php
+							if ( $use_connectors && '' !== $connectors_url ) {
 								printf(
 									/* translators: 1: provider name, 2: Settings → Connectors link */
-									esc_html__( 'Add an API key for %1$s on %2$s before running AI Import.', 'ai-layer' ),
+									wp_kses_post( __( 'Connect <strong>%1$s</strong> on %2$s before AI Import.', 'ai-layer' ) ),
 									esc_html( AiSettings::PROVIDER_LABELS[ $provider ] ?? $provider ),
 									'<a href="' . esc_url( $connectors_url ) . '">' . esc_html__( 'Settings → Connectors', 'ai-layer' ) . '</a>'
 								);
 							} else {
 								printf(
 									/* translators: %s: provider name */
-									esc_html__( 'Add an API key for %s above before running AI Import.', 'ai-layer' ),
+									wp_kses_post( __( 'Add a <strong>%s</strong> API key below before AI Import.', 'ai-layer' ) ),
 									esc_html( AiSettings::PROVIDER_LABELS[ $provider ] ?? $provider )
 								);
 							}
 							?>
-						</p>
-					</div>
+						</div>
+					<?php endif; ?>
+				</div>
+
+				<?php if ( ! $use_connectors ) : ?>
+					<details class="wpail-wizard__discovery-more wpail-wizard__ai-keys"<?php echo ! $has_key ? ' open' : ''; ?>>
+						<summary><?php esc_html_e( 'API keys (stored on this site)', 'ai-layer' ); ?></summary>
+						<div class="wpail-wizard__discovery-more-body wpail-wizard__ai-keys-body">
+							<?php foreach ( AiSettings::PROVIDER_LABELS as $prov => $label ) : ?>
+								<?php $stored_key = AiSettings::get_local_api_key( $prov ); ?>
+								<div class="wpail-wizard__ai-key-row">
+									<label for="wpail_wizard_ai_key_<?php echo esc_attr( $prov ); ?>">
+										<?php
+										/* translators: %s: provider name */
+										printf( esc_html__( '%s key', 'ai-layer' ), esc_html( $label ) );
+										?>
+									</label>
+									<div class="wpail-wizard__ai-key-input-wrap">
+										<input type="password"
+										       class="wpail-wizard__ai-key-input"
+										       id="wpail_wizard_ai_key_<?php echo esc_attr( $prov ); ?>"
+										       name="wpail_ai_key_<?php echo esc_attr( $prov ); ?>"
+										       value=""
+										       placeholder="<?php echo $stored_key ? esc_attr__( 'Saved — leave blank to keep', 'ai-layer' ) : esc_attr__( 'Paste API key', 'ai-layer' ); ?>"
+										       autocomplete="off" />
+										<?php if ( $stored_key ) : ?>
+											<span class="wpail-wizard__ai-key-saved"><?php esc_html_e( 'Saved', 'ai-layer' ); ?></span>
+										<?php endif; ?>
+									</div>
+								</div>
+							<?php endforeach; ?>
+						</div>
+					</details>
 				<?php endif; ?>
 
 				<div class="wpail-wizard__nav">
@@ -704,196 +701,104 @@ class SetupWizardPage {
 	private static function render_done(): void {
 		$products_enabled = isset( $_GET['products_enabled'] ) && '1' === $_GET['products_enabled'];
 		$has_ai_key       = AiSettings::is_selected_provider_configured();
-		$llmstxt_on       = (bool) LLMsTxtSettings::get( 'enabled', false );
-		$aitxt_on         = (bool) AiTxtSettings::get( 'enabled', false );
-		$import_url       = add_query_arg( 'from', 'wizard', admin_url( 'admin.php?page=wpail_ai_import' ) );
-		$manual_path      = isset( $_GET['path'] ) && 'manual' === sanitize_key( wp_unslash( $_GET['path'] ) );
-		$setup            = SetupProgress::assess();
+		$import_url   = add_query_arg( 'from', 'wizard', admin_url( 'admin.php?page=wpail_ai_import' ) );
+		$manual_path  = isset( $_GET['path'] ) && 'manual' === sanitize_key( wp_unslash( $_GET['path'] ) );
+		$ai_setup_url = add_query_arg( [ 'page' => 'wpail_setup_wizard', 'step' => self::STEP_AI ], admin_url( 'admin.php' ) );
 		?>
-		<div class="wpail-wizard__body">
+		<div class="wpail-wizard__body wpail-wizard__done">
 
-			<div class="wpail-wizard__milestone">
-				<span class="dashicons dashicons-flag wpail-wizard__milestone-icon"></span>
-				<h2><?php esc_html_e( 'Configuration saved', 'ai-layer' ); ?></h2>
-				<p>
-					<?php esc_html_e( 'Your profile, discovery, and AI connection settings are in place. Onboarding is not finished yet — you still need to add business entities before the answer engine can respond.', 'ai-layer' ); ?>
-				</p>
-				<p class="wpail-wizard__milestone-stat">
-					<?php
-					echo esc_html(
-						sprintf(
-							/* translators: 1: completed count, 2: total count, 3: percentage */
-							__( 'Overall setup progress: %1$d of %2$d (%3$d%%)', 'ai-layer' ),
-							(int) $setup['complete_count'],
-							(int) $setup['total_count'],
-							(int) $setup['percent']
-						)
-					);
-					?>
-				</p>
+			<h2><?php esc_html_e( 'Add your content', 'ai-layer' ); ?></h2>
+			<p class="wpail-wizard__step-tagline">
+				<?php esc_html_e( 'Configuration is saved. Add Services, FAQs, and Actions so the answer engine can respond.', 'ai-layer' ); ?>
 				<?php if ( $products_enabled ) : ?>
-					<p>
-						<?php esc_html_e( 'The /products endpoint has been enabled and your WooCommerce catalogue is now accessible to AI agents.', 'ai-layer' ); ?>
-					</p>
+					<?php esc_html_e( 'WooCommerce products are exposed on /products.', 'ai-layer' ); ?>
 				<?php endif; ?>
-			</div>
-
-			<h2><?php esc_html_e( 'Fine-tune AI files (recommended)', 'ai-layer' ); ?></h2>
-			<p class="description" style="margin-bottom: 12px;">
-				<?php esc_html_e( 'You chose defaults during discovery — adjust key pages, endpoint sections, or crawling policy anytime.', 'ai-layer' ); ?>
 			</p>
-			<div class="wpail-wizard__file-status">
-				<div class="wpail-wizard__file-status-item">
-					<strong><?php esc_html_e( 'Knowledge page', 'ai-layer' ); ?></strong>
-					<span class="wpail-wizard__file-status-badge <?php echo \WPAIL\Discovery\KnowledgePage::is_enabled() ? 'is-on' : 'is-off'; ?>">
-						<?php echo esc_html( \WPAIL\Discovery\KnowledgePage::is_enabled() ? __( 'Enabled', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-					</span>
-					<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_settings' ) ); ?>"><?php esc_html_e( 'Settings', 'ai-layer' ); ?></a>
-					<?php if ( \WPAIL\Discovery\KnowledgePage::is_enabled() ) : ?>
-						<a href="<?php echo esc_url( \WPAIL\Discovery\KnowledgePage::html_url() ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View live', 'ai-layer' ); ?></a>
-					<?php endif; ?>
-				</div>
-				<div class="wpail-wizard__file-status-item">
-					<strong>llms.txt</strong>
-					<span class="wpail-wizard__file-status-badge <?php echo $llmstxt_on ? 'is-on' : 'is-off'; ?>">
-						<?php echo esc_html( $llmstxt_on ? __( 'Enabled', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-					</span>
-					<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_llmstxt' ) ); ?>"><?php esc_html_e( 'Configure', 'ai-layer' ); ?></a>
-					<?php if ( $llmstxt_on ) : ?>
-						<a href="<?php echo esc_url( home_url( '/llms.txt' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View live', 'ai-layer' ); ?></a>
-					<?php endif; ?>
-				</div>
-				<div class="wpail-wizard__file-status-item">
-					<strong>AI.txt</strong>
-					<span class="wpail-wizard__file-status-badge <?php echo $aitxt_on ? 'is-on' : 'is-off'; ?>">
-						<?php echo esc_html( $aitxt_on ? __( 'Enabled', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-					</span>
-					<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_aitxt' ) ); ?>"><?php esc_html_e( 'Configure', 'ai-layer' ); ?></a>
-					<?php if ( $aitxt_on ) : ?>
-						<a href="<?php echo esc_url( home_url( '/ai.txt' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View live', 'ai-layer' ); ?></a>
-					<?php endif; ?>
-				</div>
-			</div>
 
-			<h2 style="margin-top:28px;"><?php esc_html_e( 'How do you want to add your entities?', 'ai-layer' ); ?></h2>
-
-			<div class="wpail-wizard__choices">
-				<div class="wpail-wizard__choice<?php echo ! $manual_path ? ' is-recommended' : ''; ?>">
-					<span class="dashicons dashicons-cloud-upload wpail-wizard__choice-icon"></span>
-					<h3><?php esc_html_e( 'Import with AI', 'ai-layer' ); ?></h3>
-					<p><?php esc_html_e( 'Scan your existing pages and create draft Services, FAQs, Locations, Proof, and Actions automatically. Review everything before publishing.', 'ai-layer' ); ?></p>
+			<div class="wpail-wizard__done-paths">
+				<div class="wpail-wizard__done-path<?php echo ! $manual_path ? ' is-highlight' : ''; ?>">
+					<h3 class="wpail-wizard__done-path-title"><?php esc_html_e( 'Import with AI', 'ai-layer' ); ?></h3>
+					<p class="description"><?php esc_html_e( 'Draft entities from your existing pages — you review before publish.', 'ai-layer' ); ?></p>
 					<?php if ( ! $has_ai_key ) : ?>
-						<p class="wpail-wizard__choice-note">
+						<p class="wpail-wizard__done-path-note">
 							<?php
-							if ( ConnectorBridge::is_available() ) {
-								printf(
-									/* translators: %s: link to AI setup step */
-									esc_html__( 'Connect a provider on %s first.', 'ai-layer' ),
-									'<a href="' . esc_url( add_query_arg( [ 'page' => 'wpail_setup_wizard', 'step' => self::STEP_AI ], admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'the AI setup step', 'ai-layer' ) . '</a>'
-								);
-							} else {
-								printf(
-									/* translators: %s: link to AI setup step */
-									esc_html__( 'Add an API key on %s first.', 'ai-layer' ),
-									'<a href="' . esc_url( add_query_arg( [ 'page' => 'wpail_setup_wizard', 'step' => self::STEP_AI ], admin_url( 'admin.php' ) ) ) . '">' . esc_html__( 'the AI setup step', 'ai-layer' ) . '</a>'
-								);
-							}
+							printf(
+								/* translators: %s: link to AI setup step */
+								esc_html__( 'Connect AI on %s first.', 'ai-layer' ),
+								'<a href="' . esc_url( $ai_setup_url ) . '">' . esc_html__( 'AI Setup', 'ai-layer' ) . '</a>'
+							);
 							?>
 						</p>
 					<?php endif; ?>
-					<a href="<?php echo esc_url( $import_url ); ?>"
-					   class="button button-primary">
-						<?php esc_html_e( 'Start AI Import', 'ai-layer' ); ?>
-					</a>
+					<?php if ( $has_ai_key ) : ?>
+						<a href="<?php echo esc_url( $import_url ); ?>" class="button button-primary">
+							<?php esc_html_e( 'Start AI Import', 'ai-layer' ); ?>
+						</a>
+					<?php else : ?>
+						<span class="button button-primary disabled" aria-disabled="true">
+							<?php esc_html_e( 'Start AI Import', 'ai-layer' ); ?>
+						</span>
+					<?php endif; ?>
 				</div>
 
-				<div class="wpail-wizard__choice<?php echo $manual_path ? ' is-recommended' : ''; ?>">
-					<span class="dashicons dashicons-edit wpail-wizard__choice-icon"></span>
-					<h3><?php esc_html_e( 'Add manually', 'ai-layer' ); ?></h3>
-					<p><?php esc_html_e( 'Create Services, FAQs, Proof, and Actions yourself in the admin. Best if you already have structured data or prefer full control from the start.', 'ai-layer' ); ?></p>
+				<div class="wpail-wizard__done-path<?php echo $manual_path ? ' is-highlight' : ''; ?>">
+					<h3 class="wpail-wizard__done-path-title"><?php esc_html_e( 'Add manually', 'ai-layer' ); ?></h3>
+					<p class="description"><?php esc_html_e( 'Create and edit entities yourself in the admin.', 'ai-layer' ); ?></p>
 					<a href="<?php echo esc_url( add_query_arg( [ 'page' => 'wpail_setup_wizard', 'step' => self::STEP_DONE, 'path' => 'manual' ], admin_url( 'admin.php' ) ) ); ?>"
-					   class="button<?php echo $manual_path ? ' button-primary' : ' button-secondary'; ?>">
-						<?php esc_html_e( 'Show manual checklist', 'ai-layer' ); ?>
+					   class="button button-secondary">
+						<?php echo esc_html( $manual_path ? __( 'Checklist shown below', 'ai-layer' ) : __( 'Show checklist', 'ai-layer' ) ); ?>
 					</a>
 				</div>
 			</div>
 
 			<?php if ( $manual_path ) : ?>
-			<h2 style="margin-top:32px;"><?php esc_html_e( 'Manual setup checklist', 'ai-layer' ); ?></h2>
-			<p><?php esc_html_e( 'Work through these in any order. You can switch to AI Import later from the menu.', 'ai-layer' ); ?></p>
-
-			<div class="wpail-wizard__next-steps">
-				<?php
-				$next = [
-					[
-						'icon'  => 'dashicons-store',
-						'label' => __( 'Review Business Profile', 'ai-layer' ),
-						'desc'  => __( 'Check the auto-populated values and fill in anything that was missed.', 'ai-layer' ),
-						'url'   => admin_url( 'admin.php?page=wpail_business_profile' ),
-						'cta'   => __( 'Open Business Profile', 'ai-layer' ),
-					],
-					[
-						'icon'  => 'dashicons-clipboard',
-						'label' => __( 'Enrich your Services', 'ai-layer' ),
-						'desc'  => __( 'Add keywords, synonyms, pricing, and related FAQs to each service so the answer engine can match queries accurately.', 'ai-layer' ),
-						'url'   => admin_url( 'edit.php?post_type=wpail_service' ),
-						'cta'   => __( 'Manage Services', 'ai-layer' ),
-					],
-					[
-						'icon'  => 'dashicons-editor-help',
-						'label' => __( 'Add FAQs', 'ai-layer' ),
-						'desc'  => __( 'FAQs are the main input for the answer engine. Aim for at least 5–10 covering your most common questions.', 'ai-layer' ),
-						'url'   => admin_url( 'post-new.php?post_type=wpail_faq' ),
-						'cta'   => __( 'Add first FAQ', 'ai-layer' ),
-					],
-					[
-						'icon'  => 'dashicons-awards',
-						'label' => __( 'Add Proof & Trust', 'ai-layer' ),
-						'desc'  => __( 'Testimonials, case studies, and accreditations are attached to answers as supporting evidence.', 'ai-layer' ),
-						'url'   => admin_url( 'post-new.php?post_type=wpail_proof' ),
-						'cta'   => __( 'Add first Proof item', 'ai-layer' ),
-					],
-					[
-						'icon'  => 'dashicons-arrow-right-alt',
-						'label' => __( 'Add Actions', 'ai-layer' ),
-						'desc'  => __( 'Calls-to-action are returned alongside every answer. Add at least one — a booking link, phone number, or contact form.', 'ai-layer' ),
-						'url'   => admin_url( 'post-new.php?post_type=wpail_action' ),
-						'cta'   => __( 'Add first Action', 'ai-layer' ),
-					],
-					[
-						'icon'  => 'dashicons-format-chat',
-						'label' => __( 'Add Answers', 'ai-layer' ),
-						'desc'  => Features::answers_enabled()
-							? __( 'Pre-written answers are returned when an agent queries your data. Pair each one with Services, Locations, FAQs, and call-to-actions.', 'ai-layer' )
-							: __( 'Pre-written answers power the /answers endpoint. Upgrade to AI Layer Pro to unlock this feature.', 'ai-layer' ),
-						'url'   => Features::answers_enabled()
-							? admin_url( 'post-new.php?post_type=wpail_answer' )
-							: admin_url( 'admin.php?page=wpail_answers' ),
-						'cta'   => Features::answers_enabled()
-							? __( 'Add first Answer', 'ai-layer' )
-							: __( 'Learn about Answers', 'ai-layer' ),
-						'pro'   => ! Features::answers_enabled(),
-					]
-				];
-
-				foreach ( $next as $item ) : ?>
-					<div class="wpail-wizard__next-step">
-						<span class="dashicons <?php echo esc_attr( $item['icon'] ); ?> wpail-wizard__next-icon"></span>
-						<div>
-							<strong>
-								<?php echo esc_html( $item['label'] ); ?>
-								<?php if ( ! empty( $item['pro'] ) ) : ?>
-									<span class="wpail-pro-badge">Pro</span>
-								<?php endif; ?>
-							</strong>
-							<p><?php echo esc_html( $item['desc'] ); ?></p>
-							<a href="<?php echo esc_url( $item['url'] ); ?>" class="button">
-								<?php echo esc_html( $item['cta'] ); ?>
-							</a>
-						</div>
-					</div>
-				<?php endforeach; ?>
-			</div>
+				<div class="wpail-wizard__done-checklist">
+					<p class="wpail-wizard__done-checklist-lead description"><?php esc_html_e( 'Work in any order. AI Import stays in the menu if you change your mind.', 'ai-layer' ); ?></p>
+					<ul class="wpail-wizard__done-checklist-list">
+						<?php
+						$checklist = [
+							[
+								'label' => __( 'Business Profile', 'ai-layer' ),
+								'url'   => admin_url( 'admin.php?page=wpail_business_profile' ),
+							],
+							[
+								'label' => __( 'Services', 'ai-layer' ),
+								'url'   => admin_url( 'edit.php?post_type=wpail_service' ),
+							],
+							[
+								'label' => __( 'FAQs', 'ai-layer' ),
+								'url'   => admin_url( 'edit.php?post_type=wpail_faq' ),
+							],
+							[
+								'label' => __( 'Proof & Trust', 'ai-layer' ),
+								'url'   => admin_url( 'edit.php?post_type=wpail_proof' ),
+							],
+							[
+								'label' => __( 'Actions', 'ai-layer' ),
+								'url'   => admin_url( 'edit.php?post_type=wpail_action' ),
+							],
+						];
+						if ( Features::answers_enabled() ) {
+							$checklist[] = [
+								'label' => __( 'Answers', 'ai-layer' ),
+								'url'   => admin_url( 'edit.php?post_type=wpail_answer' ),
+							];
+						}
+						foreach ( $checklist as $row ) :
+							?>
+							<li>
+								<a href="<?php echo esc_url( $row['url'] ); ?>"><?php echo esc_html( $row['label'] ); ?></a>
+							</li>
+						<?php endforeach; ?>
+						<?php if ( ! Features::answers_enabled() ) : ?>
+							<li class="wpail-wizard__done-checklist-pro">
+								<?php esc_html_e( 'Answers', 'ai-layer' ); ?>
+								<span class="wpail-pro-badge">Pro</span>
+								<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_answers_upgrade' ) ); ?>"><?php esc_html_e( 'Learn more', 'ai-layer' ); ?></a>
+							</li>
+						<?php endif; ?>
+					</ul>
+				</div>
 			<?php endif; ?>
 
 			<div class="wpail-wizard__nav" style="margin-top: 24px;">

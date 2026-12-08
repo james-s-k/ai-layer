@@ -14,6 +14,7 @@ use WPAIL\Admin\SettingsPage;
 use WPAIL\AiTxt\AiTxtSettings;
 use WPAIL\Licensing\Features;
 use WPAIL\LLMsTxt\LLMsTxtSettings;
+use WPAIL\Support\McpAdapter;
 
 class SetupProgress {
 
@@ -32,7 +33,9 @@ class SetupProgress {
 	 *   essential_complete: int,
 	 *   essential_total: int,
 	 *   recommended_complete: int,
-	 *   recommended_total: int
+	 *   recommended_total: int,
+	 *   optional_complete: int,
+	 *   optional_total: int
 	 * }
 	 */
 	public static function assess(): array {
@@ -147,7 +150,7 @@ class SetupProgress {
 			);
 		}
 
-		// ── Recommended: AI discovery settings ───────────────────────────
+		// ── Recommended: llms.txt (standard discovery; default on) ───────
 		$items[] = self::item(
 			self::TIER_RECOMMENDED,
 			'llms_txt',
@@ -158,21 +161,21 @@ class SetupProgress {
 		);
 
 		if ( $llms_on ) {
-			$discovery_mode = (string) SettingsPage::get(
+			$llms_discovery_mode = (string) SettingsPage::get(
 				SettingsPage::SETTING_AI_DISCOVERY_MODE,
 				SettingsPage::AI_DISCOVERY_WELL_KNOWN
 			);
-			$is_llmstxt_mode = SettingsPage::AI_DISCOVERY_LLMSTXT === $discovery_mode;
+			$is_llmstxt_mode = SettingsPage::AI_DISCOVERY_LLMSTXT === $llms_discovery_mode;
 
 			$items[] = self::item(
 				self::TIER_RECOMMENDED,
 				'llms_endpoints',
-				__( 'llms.txt — endpoint discovery', 'ai-layer' ),
+				__( 'llms.txt: Endpoints section', 'ai-layer' ),
 				$is_llmstxt_mode
-					? __( 'Enable the endpoints section so llms.txt lists your REST API URLs and the /ai-layer/knowledge crawlable export (including /answers when checked below).', 'ai-layer' )
-					: __( 'Enable the endpoints section — adds manifest, OpenAPI, the /ai-layer/knowledge export, and a link to /.well-known/ai-layer.', 'ai-layer' ),
+					? __( 'On the llms.txt screen, turn on the endpoints section (REST URLs, knowledge export, /answers when applicable).', 'ai-layer' )
+					: __( 'On the llms.txt screen, turn on the endpoints section (manifest, OpenAPI, knowledge, link to /.well-known/ai-layer).', 'ai-layer' ),
 				admin_url( 'admin.php?page=wpail_llmstxt' ),
-				self::is_llms_endpoints_configured( $llms, $discovery_mode )
+				self::is_llms_endpoints_configured( $llms, $llms_discovery_mode )
 			);
 		}
 
@@ -240,28 +243,41 @@ class SetupProgress {
 				SettingsPage::SETTING_AGENT_SKILLS_ENABLED,
 				true,
 			],
-			[
+		];
+
+		if ( McpAdapter::is_available() ) {
+			$discovery_settings[] = [
 				'discovery_mcp_public',
 				__( 'Public MCP read tools', 'ai-layer' ),
 				__( 'Expose safe read-only WordPress Abilities to MCP clients without authentication.', 'ai-layer' ),
 				SettingsPage::SETTING_MCP_PUBLIC_TOOLS_ENABLED,
 				true,
-			],
-			[
+			];
+			$discovery_settings[] = [
 				'discovery_mcp_ard',
 				__( 'ARD MCP catalog', 'ai-layer' ),
 				__( 'Serve /.well-known/ard.json so MCP hosts can discover your tool catalog.', 'ai-layer' ),
 				SettingsPage::SETTING_MCP_ARD_ENABLED,
 				true,
-			],
-		];
+			];
+		}
+
+		$discovery_mode = (string) SettingsPage::get(
+			SettingsPage::SETTING_AI_DISCOVERY_MODE,
+			SettingsPage::AI_DISCOVERY_WELL_KNOWN
+		);
+
+		$items[] = self::item(
+			self::TIER_RECOMMENDED,
+			'discovery_well_known_mode',
+			__( '/.well-known/ai-layer routing', 'ai-layer' ),
+			__( 'Recommended endpoint discovery mode (machine-readable JSON at /.well-known/ai-layer).', 'ai-layer' ),
+			admin_url( 'admin.php?page=wpail_settings' ),
+			SettingsPage::AI_DISCOVERY_WELL_KNOWN === $discovery_mode
+		);
 
 		foreach ( $discovery_settings as [ $id, $label, $desc, $setting_key, $default ] ) {
-			$complete = match ( $setting_key ) {
-				SettingsPage::SETTING_MCP_PUBLIC_TOOLS_ENABLED => SettingsPage::is_mcp_public_tools_setup_complete(),
-				SettingsPage::SETTING_MCP_ARD_ENABLED        => SettingsPage::is_mcp_ard_setup_complete(),
-				default => (bool) SettingsPage::get( $setting_key, $default ),
-			};
+			$complete = (bool) SettingsPage::get( $setting_key, $default );
 			$items[] = self::item(
 				self::TIER_RECOMMENDED,
 				$id,
@@ -269,6 +285,31 @@ class SetupProgress {
 				$desc,
 				admin_url( 'admin.php?page=wpail_settings' ),
 				$complete
+			);
+		}
+
+		if ( (bool) SettingsPage::get( SettingsPage::SETTING_KNOWLEDGE_PAGE_ENABLED, true ) ) {
+			$items[] = self::item(
+				self::TIER_RECOMMENDED,
+				'discovery_knowledge_noindex',
+				__( 'Knowledge page noindex', 'ai-layer' ),
+				__( 'Keep the knowledge export off Google while still available to AI crawlers.', 'ai-layer' ),
+				admin_url( 'admin.php?page=wpail_settings' ),
+				(bool) SettingsPage::get(
+					SettingsPage::SETTING_KNOWLEDGE_PAGE_NOINDEX,
+					SettingsPage::DEFAULT_KNOWLEDGE_PAGE_NOINDEX
+				)
+			);
+		}
+
+		if ( (bool) SettingsPage::get( SettingsPage::SETTING_AGENT_SEARCH_ENABLED, true ) ) {
+			$items[] = self::item(
+				self::TIER_RECOMMENDED,
+				'discovery_agent_search_meta',
+				__( 'Agent search meta tags', 'ai-layer' ),
+				__( 'agent:* discovery in HTML for search-capable clients.', 'ai-layer' ),
+				admin_url( 'admin.php?page=wpail_settings' ),
+				(bool) SettingsPage::get( SettingsPage::SETTING_AGENT_SEARCH_META_ENABLED, true )
 			);
 		}
 
@@ -339,8 +380,8 @@ class SetupProgress {
 			$items[] = self::item(
 				self::TIER_OPTIONAL,
 				'llms_pages',
-				__( 'llms.txt — key pages linked', 'ai-layer' ),
-				__( 'Map About, Contact, and other key pages in llms.txt.', 'ai-layer' ),
+				__( 'llms.txt: Key Pages section', 'ai-layer' ),
+				__( 'Optional add-on (llms.txt admin → Key Pages): map About, Contact, or custom pages. Separate from turning llms.txt on.', 'ai-layer' ),
 				admin_url( 'admin.php?page=wpail_llmstxt' ),
 				self::has_llms_pages_configured( $llms )
 			);
@@ -375,6 +416,7 @@ class SetupProgress {
 
 		$essential_complete   = count( array_filter( $essential, static fn( array $i ): bool => $i['complete'] ) );
 		$recommended_complete = count( array_filter( $recommended, static fn( array $i ): bool => $i['complete'] ) );
+		$optional_complete    = count( array_filter( $optional, static fn( array $i ): bool => $i['complete'] ) );
 
 		return [
 			'percent'              => $percent,
@@ -387,6 +429,8 @@ class SetupProgress {
 			'essential_total'      => count( $essential ),
 			'recommended_complete' => $recommended_complete,
 			'recommended_total'    => count( $recommended ),
+			'optional_complete'    => $optional_complete,
+			'optional_total'       => count( $optional ),
 		];
 	}
 
@@ -422,7 +466,9 @@ class SetupProgress {
 	 *   essential_complete: int,
 	 *   essential_total: int,
 	 *   recommended_complete: int,
-	 *   recommended_total: int
+	 *   recommended_total: int,
+	 *   optional_complete: int,
+	 *   optional_total: int
 	 * } $assessment
 	 */
 	public static function render_widget( array $assessment, bool $expand_incomplete = true ): void {
@@ -457,12 +503,14 @@ class SetupProgress {
 				<?php
 				echo esc_html(
 					sprintf(
-						/* translators: 1: essential complete, 2: essential total, 3: recommended complete, 4: recommended total */
-						__( 'Essential: %1$d/%2$d · Recommended: %3$d/%4$d', 'ai-layer' ),
+						/* translators: 1: essential complete, 2: essential total, 3: recommended complete, 4: recommended total, 5: optional complete, 6: optional total */
+						__( 'Essential: %1$d/%2$d · Recommended: %3$d/%4$d · Optional: %5$d/%6$d', 'ai-layer' ),
 						(int) $assessment['essential_complete'],
 						(int) $assessment['essential_total'],
 						(int) $assessment['recommended_complete'],
-						(int) $assessment['recommended_total']
+						(int) $assessment['recommended_total'],
+						(int) ( $assessment['optional_complete'] ?? 0 ),
+						(int) ( $assessment['optional_total'] ?? 0 )
 					)
 				);
 				?>
@@ -519,6 +567,23 @@ class SetupProgress {
 					<?php self::render_item_list( $optional_incomplete ); ?>
 				</details>
 			<?php endif; ?>
+
+			<details class="wpail-setup-progress__details wpail-setup-progress__details--audit">
+				<summary><?php esc_html_e( 'View full checklist', 'ai-layer' ); ?></summary>
+				<div class="wpail-setup-progress__audit">
+					<p class="description wpail-setup-progress__audit-lead">
+						<?php esc_html_e( 'Every item counted in the progress bar, with current status.', 'ai-layer' ); ?>
+					</p>
+					<p class="wpail-setup-progress__audit-heading"><?php esc_html_e( 'Essential', 'ai-layer' ); ?></p>
+					<?php self::render_item_list( $essential, true ); ?>
+					<p class="wpail-setup-progress__audit-heading"><?php esc_html_e( 'Recommended', 'ai-layer' ); ?></p>
+					<?php self::render_item_list( $recommended, true ); ?>
+					<?php if ( ! empty( $optional ) ) : ?>
+						<p class="wpail-setup-progress__audit-heading"><?php esc_html_e( 'Optional (excluded from progress bar)', 'ai-layer' ); ?></p>
+						<?php self::render_item_list( $optional, true ); ?>
+					<?php endif; ?>
+				</div>
+			</details>
 		</div>
 		<?php
 	}
@@ -537,11 +602,16 @@ class SetupProgress {
 	/**
 	 * @param list<array{id: string, label: string, description: string, url: string, complete: bool, tier: string}> $items
 	 */
-	private static function render_item_list( array $items ): void {
+	private static function render_item_list( array $items, bool $show_status = false ): void {
 		?>
-		<ul class="wpail-setup-progress__list">
+		<ul class="wpail-setup-progress__list<?php echo $show_status ? ' wpail-setup-progress__list--audit' : ''; ?>">
 			<?php foreach ( $items as $item ) : ?>
 				<li>
+					<?php if ( $show_status ) : ?>
+						<span class="wpail-setup-progress__status wpail-setup-progress__status--<?php echo $item['complete'] ? 'done' : 'pending'; ?>">
+							<?php echo esc_html( $item['complete'] ? __( 'Done', 'ai-layer' ) : __( 'Pending', 'ai-layer' ) ); ?>
+						</span>
+					<?php endif; ?>
 					<a href="<?php echo esc_url( $item['url'] ); ?>"><?php echo esc_html( $item['label'] ); ?></a>
 					<span class="wpail-setup-progress__desc"><?php echo esc_html( $item['description'] ); ?></span>
 				</li>

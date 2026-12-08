@@ -16,6 +16,7 @@ use WPAIL\Discovery\KnowledgePage;
 use WPAIL\Discovery\Mcp\ArdController;
 use WPAIL\Discovery\Search\AgentSearchSettings;
 use WPAIL\Discovery\Search\SearchEndpointProbe;
+use WPAIL\Health\DiscoveryEndpointVerifier;
 use WPAIL\LLMsTxt\LLMsTxtController;
 use WPAIL\LLMsTxt\LLMsTxtSettings;
 use WPAIL\Rest\McpServerCardController;
@@ -86,7 +87,7 @@ class DiscoverySettingsView {
 		$wizard = self::LAYOUT_WIZARD === $layout;
 
 		if ( $wizard ) {
-			self::render_wizard_minimal( $state, $ctx );
+			self::render_wizard_minimal( $state, $ctx, $options );
 			return;
 		}
 
@@ -185,6 +186,8 @@ class DiscoverySettingsView {
 			LLMsTxtController::flush_cache();
 			AiLayerController::flush_cache();
 		}
+
+		DiscoveryEndpointVerifier::flush_cache();
 	}
 
 	/** @param array<string, mixed> $state */
@@ -242,136 +245,93 @@ class DiscoverySettingsView {
 		<?php
 	}
 
-	/** @param array<string, mixed> $state @param array<string, mixed> $ctx */
-	private static function render_wizard_minimal( array $state, array $ctx ): void {
-		self::render_wizard_routing_summary( $state );
-		self::render_standard_files_wizard( $state, $ctx );
+	/**
+	 * @param array<string, mixed> $state
+	 * @param array<string, mixed> $ctx
+	 * @param array{conflicts?: list<array{severity: string, message: string}>} $options
+	 */
+	private static function render_wizard_minimal( array $state, array $ctx, array $options = [] ): void {
+		$settings_url  = admin_url( 'admin.php?page=wpail_settings' );
+		$mode          = (string) $state['ai_discovery_mode'];
+		$knowledge_on  = (bool) $state['knowledge_page'];
+		$llms_on       = (bool) $state['llmstxt_enabled'];
+		$llms_url      = home_url( '/llms.txt' );
+		$knowledge_url = home_url( '/ai-layer/knowledge' );
+		$mcp_active    = (bool) $state['mcp_adapter_active'];
+		$conflicts     = $options['conflicts'] ?? [];
+		$routing_label = SettingsPage::AI_DISCOVERY_LLMSTXT === $mode
+			? '/llms.txt only'
+			: '/.well-known/ai-layer';
 		?>
-		<h3 style="margin-top: 28px;"><?php esc_html_e( 'Knowledge export', 'ai-layer' ); ?></h3>
-		<p class="description" style="margin-bottom: 12px;"><?php esc_html_e( 'The main crawlable page agents use to read your business data.', 'ai-layer' ); ?></p>
-		<?php
-		self::render_field_knowledge_wizard( $state, $ctx );
-		self::render_wizard_signals_summary( $state );
-		self::render_wizard_agents_summary( $state );
-	}
-
-	/** @param array<string, mixed> $state */
-	private static function render_wizard_routing_summary( array $state ): void {
-		$mode = (string) $state['ai_discovery_mode'];
-		$settings_url = admin_url( 'admin.php?page=wpail_settings' );
-		?>
-		<p class="description" style="margin-top: 8px;">
-			<?php if ( SettingsPage::AI_DISCOVERY_LLMSTXT === $mode ) : ?>
-				<?php esc_html_e( 'Endpoint discovery uses llms.txt only (advanced).', 'ai-layer' ); ?>
-			<?php else : ?>
-				<?php
-				printf(
-					esc_html__( 'Endpoint discovery uses the standard %s JSON document (recommended).', 'ai-layer' ),
-					'<code>' . esc_html( home_url( '/.well-known/ai-layer' ) ) . '</code>'
-				);
-				?>
-			<?php endif; ?>
-			<?php
-			echo ' ';
-			echo wp_kses_post(
-				sprintf(
-					/* translators: %s: Settings URL */
-					__( '<a href="%s">Change discovery mode and more</a> in Settings.', 'ai-layer' ),
-					esc_url( $settings_url )
-				)
-			);
-			?>
-		</p>
-		<?php
-	}
-
-	/** @param array<string, mixed> $state @param array<string, mixed> $ctx */
-	private static function render_standard_files_wizard( array $state, array $ctx ): void {
-		$llms_url = home_url( '/llms.txt' );
-		?>
-		<h3 style="margin-top: 24px;"><?php esc_html_e( 'llms.txt', 'ai-layer' ); ?></h3>
-		<p class="description" style="margin-bottom: 16px;">
-			<?php esc_html_e( 'Served dynamically at your site root — no file is written to disk.', 'ai-layer' ); ?>
-		</p>
-		<div class="wpail-wizard__file-cards">
-			<div class="wpail-wizard__file-card wpail-wizard__file-card--featured">
-				<div class="wpail-wizard__file-card-head">
-					<label class="wpail-wizard__field-check">
-						<input type="checkbox" name="<?php echo esc_attr( self::POST_LLMSTXT_ENABLED ); ?>" value="1" <?php checked( (bool) $state['llmstxt_enabled'] ); ?>>
-						<span class="wpail-wizard__field-label">
-							<?php esc_html_e( 'Enable llms.txt', 'ai-layer' ); ?>
+		<div class="wpail-wizard__discovery" data-wpail-discovery-wizard>
+			<div class="wpail-wizard__discovery-choices">
+				<div class="wpail-wizard__discovery-choice<?php echo $llms_on ? ' is-selected' : ''; ?>">
+					<label class="wpail-wizard__discovery-choice-main">
+						<input type="checkbox" class="wpail-wizard__discovery-choice-input" name="<?php echo esc_attr( self::POST_LLMSTXT_ENABLED ); ?>" value="1" <?php checked( $llms_on ); ?>>
+						<span class="wpail-wizard__discovery-choice-head">
+							<span class="wpail-wizard__discovery-choice-title"><?php esc_html_e( 'llms.txt', 'ai-layer' ); ?></span>
 							<?php DiscoveryGuidance::render_badge( 'llmstxt', $ctx ); ?>
 						</span>
+						<span class="wpail-wizard__discovery-choice-desc"><?php esc_html_e( 'Tells crawlers where your knowledge and APIs live.', 'ai-layer' ); ?></span>
+						<code class="wpail-wizard__discovery-choice-url"><?php echo esc_html( $llms_url ); ?></code>
+					</label>
+					<?php foreach ( $conflicts as $conflict ) : ?>
+						<div class="wpail-wizard__discovery-callout wpail-wizard__discovery-callout--<?php echo 'error' === ( $conflict['severity'] ?? '' ) ? 'error' : 'warn'; ?>" role="note">
+							<?php echo wp_kses_post( (string) ( $conflict['message'] ?? '' ) ); ?>
+						</div>
+					<?php endforeach; ?>
+				</div>
+
+				<div class="wpail-wizard__discovery-choice wpail-wizard__discovery-choice--knowledge<?php echo $knowledge_on ? ' is-selected' : ''; ?>">
+					<label class="wpail-wizard__discovery-choice-main">
+						<input type="checkbox" class="wpail-wizard__discovery-choice-input" name="<?php echo esc_attr( SettingsPage::SETTING_KNOWLEDGE_PAGE_ENABLED ); ?>" value="1" <?php checked( $knowledge_on ); ?>>
+						<span class="wpail-wizard__discovery-choice-head">
+							<span class="wpail-wizard__discovery-choice-title"><?php esc_html_e( 'Knowledge export', 'ai-layer' ); ?></span>
+							<?php DiscoveryGuidance::render_badge( 'knowledge_page', $ctx ); ?>
+						</span>
+						<span class="wpail-wizard__discovery-choice-desc"><?php esc_html_e( 'Full business data on one crawlable page.', 'ai-layer' ); ?></span>
+						<code class="wpail-wizard__discovery-choice-url"><?php echo esc_html( $knowledge_url ); ?></code>
+					</label>
+					<label class="wpail-wizard__discovery-subchoice">
+						<input type="checkbox" name="<?php echo esc_attr( SettingsPage::SETTING_KNOWLEDGE_PAGE_NOINDEX ); ?>" value="1"
+							data-wpail-knowledge-noindex
+							<?php checked( (bool) $state['knowledge_noindex'] ); ?> <?php disabled( ! $knowledge_on ); ?>>
+						<span><?php esc_html_e( 'Discourage Google indexing (noindex)', 'ai-layer' ); ?></span>
+						<?php DiscoveryGuidance::render_badge( 'knowledge_noindex', $ctx ); ?>
 					</label>
 				</div>
-				<p class="description"><?php esc_html_e( 'Points AI crawlers to your knowledge export, REST endpoints, and key URLs.', 'ai-layer' ); ?></p>
-				<?php DiscoveryGuidance::render_caveat( 'llmstxt', $ctx ); ?>
-				<p class="wpail-wizard__file-url"><code><?php echo esc_html( $llms_url ); ?></code></p>
-				<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_llmstxt' ) ); ?>" class="button button-secondary"><?php esc_html_e( 'Configure llms.txt', 'ai-layer' ); ?></a>
 			</div>
+
+			<details class="wpail-wizard__discovery-more">
+				<summary><?php esc_html_e( 'Other discovery options (already on by default)', 'ai-layer' ); ?></summary>
+				<div class="wpail-wizard__discovery-more-body">
+					<p class="description">
+						<?php esc_html_e( 'Routing', 'ai-layer' ); ?>:
+						<code><?php echo esc_html( $routing_label ); ?></code>
+					</p>
+					<div class="wpail-wizard__discovery-pills" aria-hidden="false">
+						<span class="wpail-wizard__discovery-pill"><?php esc_html_e( 'Agent search', 'ai-layer' ); ?></span>
+						<span class="wpail-wizard__discovery-pill"><?php esc_html_e( 'NLWeb /ask', 'ai-layer' ); ?></span>
+						<span class="wpail-wizard__discovery-pill"><?php esc_html_e( 'Agent skills', 'ai-layer' ); ?></span>
+						<span class="wpail-wizard__discovery-pill"><?php esc_html_e( 'Link tags', 'ai-layer' ); ?></span>
+						<span class="wpail-wizard__discovery-pill"><?php esc_html_e( 'robots.txt', 'ai-layer' ); ?></span>
+						<span class="wpail-wizard__discovery-pill"><?php esc_html_e( 'HTTP headers', 'ai-layer' ); ?></span>
+						<span class="wpail-wizard__discovery-pill">/ai-layer</span>
+						<span class="wpail-wizard__discovery-pill"><?php esc_html_e( 'Sitemap', 'ai-layer' ); ?></span>
+						<?php if ( $mcp_active ) : ?>
+							<span class="wpail-wizard__discovery-pill wpail-wizard__discovery-pill--muted"><?php esc_html_e( 'MCP (opt-in)', 'ai-layer' ); ?></span>
+						<?php endif; ?>
+					</div>
+					<p class="description wpail-wizard__discovery-settings-link">
+						<a href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'AI Discovery settings', 'ai-layer' ); ?></a>
+						<span aria-hidden="true"> · </span>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_llmstxt' ) ); ?>"><?php esc_html_e( 'llms.txt', 'ai-layer' ); ?></a>
+						<span aria-hidden="true"> · </span>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_aitxt' ) ); ?>"><?php esc_html_e( 'AI.txt', 'ai-layer' ); ?></a>
+					</p>
+				</div>
+			</details>
 		</div>
-		<?php
-	}
-
-	/** @param array<string, mixed> $state */
-	private static function render_wizard_signals_summary( array $state ): void {
-		$settings_url = admin_url( 'admin.php?page=wpail_settings' );
-		$on           = (bool) $state['head_links'] && (bool) $state['robots_injection'] && (bool) $state['http_headers'];
-		?>
-		<h3 style="margin-top: 28px;"><?php esc_html_e( 'Site-wide discovery signals', 'ai-layer' ); ?></h3>
-		<p class="description">
-			<?php if ( $on ) : ?>
-				<?php esc_html_e( 'Recommended signals are on: discovery link tags, robots.txt directives, and HTTP headers on every front-end page.', 'ai-layer' ); ?>
-			<?php else : ?>
-				<?php esc_html_e( 'Some recommended discovery signals are off.', 'ai-layer' ); ?>
-			<?php endif; ?>
-			<?php
-			echo ' ';
-			echo wp_kses_post(
-				sprintf(
-					__( '<a href="%s">Customize in Settings</a>.', 'ai-layer' ),
-					esc_url( $settings_url )
-				)
-			);
-			?>
-		</p>
-		<?php
-	}
-
-	/** @param array<string, mixed> $state */
-	private static function render_wizard_agents_summary( array $state ): void {
-		$settings_url  = admin_url( 'admin.php?page=wpail_settings' );
-		$mcp_active    = (bool) $state['mcp_adapter_active'];
-		$search_url    = AgentSearchSettings::advertised_search_url();
-		?>
-		<h3 style="margin-top: 28px;"><?php esc_html_e( 'Agent endpoints', 'ai-layer' ); ?></h3>
-		<p class="description">
-			<?php esc_html_e( 'Search, natural-language /ask, and the agent skills index use the recommended defaults for new sites.', 'ai-layer' ); ?>
-			<?php if ( (bool) $state['agent_search'] ) : ?>
-				<?php
-				echo ' ';
-				printf(
-					'<a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a>',
-					esc_url( add_query_arg( 'q', AgentSearchSettings::CLASH_CHECK_QUERY, $search_url ) ),
-					esc_html__( 'Try search', 'ai-layer' )
-				);
-				?>
-			<?php endif; ?>
-			<?php
-			echo ' ';
-			echo wp_kses_post(
-				sprintf(
-					__( '<a href="%s">Adjust agent surfaces in Settings</a>.', 'ai-layer' ),
-					esc_url( $settings_url )
-				)
-			);
-			?>
-		</p>
-		<?php if ( $mcp_active ) : ?>
-			<p class="description">
-				<?php esc_html_e( 'MCP Adapter is active — you can expose public read tools and ARD under Settings → AI Discovery.', 'ai-layer' ); ?>
-			</p>
-		<?php endif; ?>
 		<?php
 	}
 
@@ -525,44 +485,6 @@ class DiscoverySettingsView {
 				<?php DiscoveryGuidance::render_caveat( 'content_usage', $ctx ); ?>
 			</td>
 		</tr>
-		<?php
-	}
-
-	/** @param array<string, mixed> $state @param array<string, mixed> $ctx */
-	private static function render_field_knowledge_wizard( array $state, array $ctx ): void {
-		$knowledge = (bool) $state['knowledge_page'];
-		?>
-		<div class="wpail-wizard__field">
-			<label class="wpail-wizard__field-check">
-				<input type="checkbox" name="<?php echo esc_attr( SettingsPage::SETTING_KNOWLEDGE_PAGE_ENABLED ); ?>" value="1" <?php checked( $knowledge ); ?>>
-				<span class="wpail-wizard__field-label">
-					<?php esc_html_e( 'Enable /ai-layer/knowledge export', 'ai-layer' ); ?>
-					<?php DiscoveryGuidance::render_badge( 'knowledge_page', $ctx ); ?>
-				</span>
-			</label>
-			<div class="wpail-wizard__field-body">
-				<p class="description">
-					<?php
-					printf(
-						esc_html__( 'Publishes your complete business knowledge as one crawlable page at %1$s (HTML) and %2$s (Markdown).', 'ai-layer' ),
-						'<code>' . esc_html( home_url( '/ai-layer/knowledge' ) ) . '</code>',
-						'<code>' . esc_html( home_url( '/ai-layer/knowledge.md' ) ) . '</code>'
-					);
-					?>
-				</p>
-				<?php DiscoveryGuidance::render_caveat( 'knowledge_page', $ctx ); ?>
-				<label class="wpail-wizard__field-check" style="margin-top:10px;">
-					<input type="checkbox" name="<?php echo esc_attr( SettingsPage::SETTING_KNOWLEDGE_PAGE_NOINDEX ); ?>" value="1"
-						<?php checked( (bool) $state['knowledge_noindex'] ); ?> <?php disabled( ! $knowledge ); ?>>
-					<span class="wpail-wizard__field-label">
-						<?php esc_html_e( 'Discourage search indexing (noindex)', 'ai-layer' ); ?>
-						<?php DiscoveryGuidance::render_badge( 'knowledge_noindex', $ctx ); ?>
-					</span>
-				</label>
-				<p class="description"><?php esc_html_e( 'Prevents duplicate content in search results while keeping the page available for AI crawlers and llms.txt. On by default.', 'ai-layer' ); ?></p>
-				<?php DiscoveryGuidance::render_caveat( 'knowledge_noindex', $ctx ); ?>
-			</div>
-		</div>
 		<?php
 	}
 

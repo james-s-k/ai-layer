@@ -6,6 +6,7 @@ Docs in this folder are **canonical for product and engineering context**—espe
 | --- | --- |
 | [product-log.md](product-log.md) | **Start here for website updates.** What changed, why we added or removed it, and UX decisions (newest first). |
 | [well-known-search.md](well-known-search.md) | Deep dive: agent search (`/.well-known/search`), API, settings, clash detection. |
+| [discovery-health-checks.md](discovery-health-checks.md) | What we verify (Site Health vs Overview), scope vs full “agent readiness” scanners. |
 
 ## Keeping the log current
 

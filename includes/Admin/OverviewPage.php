@@ -9,12 +9,10 @@ declare(strict_types=1);
 
 namespace WPAIL\Admin;
 
-use WPAIL\AiTxt\AiTxtSettings;
 use WPAIL\Licensing\Features;
 use WPAIL\Licensing\License;
-use WPAIL\LLMsTxt\ConflictDetector;
-use WPAIL\LLMsTxt\LLMsTxtSettings;
-use WPAIL\Discovery\KnowledgePage;
+use WPAIL\Discovery\Search\SearchEndpointProbe;
+use WPAIL\Health\DiscoveryEndpointVerifier;
 use WPAIL\Setup\SetupProgress;
 
 class OverviewPage {
@@ -22,6 +20,15 @@ class OverviewPage {
 	public static function render(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
+		}
+
+		if ( isset( $_GET['wpail_refresh_discovery_checks'] ) ) {
+			if ( isset( $_GET['_wpnonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'wpail_refresh_discovery' ) ) {
+				SearchEndpointProbe::run_and_persist();
+				DiscoveryEndpointVerifier::run_cached( true );
+			}
+			wp_safe_redirect( admin_url( 'admin.php?page=wpail_dashboard' ) );
+			exit;
 		}
 
 		$setup             = SetupProgress::assess();
@@ -46,7 +53,9 @@ class OverviewPage {
 
 			<?php SetupProgress::render_widget( $setup ); ?>
 
-			<?php self::render_discovery_health(); ?>
+			<div class="wpail-overview__layout">
+
+			<div class="wpail-overview__main">
 
 			<?php if ( ! $profile_complete ) : ?>
 				<div class="notice notice-warning inline">
@@ -64,17 +73,9 @@ class OverviewPage {
 				</div>
 			<?php endif; ?>
 
-			<?php /* ── How it works ── */ ?>
-			<h2><?php esc_html_e( 'How It Works', 'ai-layer' ); ?></h2>
-			<p class="wpail-overview__intro">
-				<?php esc_html_e( 'AI Layer stores your business data in structured, typed entities inside WordPress. Everything you enter here is served through a public REST API — no scraping, no guesswork. AI chatbots, voice assistants, and search integrations can query a single authoritative source for accurate information about your services, locations, FAQs, and more.', 'ai-layer' ); ?>
-			</p>
+			<?php OverviewDiscoveryPanel::render_main_strip(); ?>
 
-			<?php /* ── Content types: cards are the single hub (no duplicate step list) ── */ ?>
 			<h2><?php esc_html_e( 'Your content', 'ai-layer' ); ?></h2>
-			<p class="wpail-overview__content-intro">
-				<?php esc_html_e( 'Typical order: Business Profile → Services & Locations → FAQs & Proof → Actions. Each card links to the editor; counts show published items. Connect integrations from the REST API section below.', 'ai-layer' ); ?>
-			</p>
 			<div class="wpail-cards">
 
 				<?php
@@ -199,15 +200,22 @@ class OverviewPage {
 
 			</div>
 
-			<?php /* ── API reference (matches RestRegistrar + controllers) ── */ ?>
-			<h2><?php esc_html_e( 'REST API Endpoints', 'ai-layer' ); ?></h2>
-			<p>
-				<?php esc_html_e( 'All routes are GET, public, and read-only. Paths are relative to the base URL below.', 'ai-layer' ); ?>
-			</p>
-			<p class="wpail-overview__endpoint-legend">
-				<?php esc_html_e( 'Path: part of the address after the base URL (some routes end with a slug you replace). Query string: text after ? in the URL — key=value pairs separated by &.', 'ai-layer' ); ?>
+			<p class="wpail-overview__api-url">
+				<?php esc_html_e( 'REST base:', 'ai-layer' ); ?>
+				<code><?php echo esc_html( $rest_base ); ?></code>
+				&nbsp;·&nbsp;
+				<a href="<?php echo esc_url( rest_url( WPAIL_REST_NS . '/manifest' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Manifest', 'ai-layer' ); ?></a>
+				&nbsp;·&nbsp;
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_help' ) ); ?>"><?php esc_html_e( 'API docs', 'ai-layer' ); ?></a>
+				&nbsp;·&nbsp;
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_answer_test' ) ); ?>"><?php esc_html_e( 'Test answer engine', 'ai-layer' ); ?></a>
 			</p>
 
+			<details class="wpail-overview__api-details">
+				<summary><?php esc_html_e( 'Full REST endpoint reference', 'ai-layer' ); ?></summary>
+				<p class="wpail-overview__endpoint-legend">
+					<?php esc_html_e( 'Public read routes relative to the base URL above.', 'ai-layer' ); ?>
+				</p>
 			<table class="widefat striped wpail-endpoint-table">
 				<thead>
 					<tr>
@@ -324,173 +332,27 @@ class OverviewPage {
 					<?php endforeach; ?>
 				</tbody>
 			</table>
+			</details>
 
-			<p class="wpail-overview__api-url">
-				<?php esc_html_e( 'Base URL:', 'ai-layer' ); ?>
-				<code><?php echo esc_html( $rest_base ); ?></code>
-			</p>
-
-			<?php if ( KnowledgePage::is_enabled() ) : ?>
-				<div class="notice notice-info inline" style="margin: 16px 0 24px;">
-					<p>
-						<strong><?php esc_html_e( 'Crawlable knowledge export:', 'ai-layer' ); ?></strong>
-						<?php
-						printf(
-							/* translators: 1: HTML knowledge URL, 2: Markdown knowledge URL */
-							esc_html__( 'All entities and relationships are also published as one HTML page (%1$s) and Markdown file (%2$s) for crawlers and AI systems that read page content rather than REST APIs.', 'ai-layer' ),
-							'<a href="' . esc_url( KnowledgePage::html_url() ) . '" target="_blank" rel="noopener noreferrer"><code>/ai-layer/knowledge</code></a>',
-							'<a href="' . esc_url( KnowledgePage::markdown_url() ) . '" target="_blank" rel="noopener noreferrer"><code>/ai-layer/knowledge.md</code></a>'
-						);
-						?>
-						<?php if ( KnowledgePage::is_noindex() ) : ?>
-							<br><em><?php esc_html_e( 'Search indexing is discouraged (noindex) — change in Settings → AI Discovery.', 'ai-layer' ); ?></em>
-						<?php endif; ?>
-					</p>
-				</div>
-			<?php endif; ?>
-
-			<?php /* ── Schema status ── */ ?>
-			<h2><?php esc_html_e( 'Structured data (Schema.org)', 'ai-layer' ); ?></h2>
-			<p class="wpail-overview__schema-desc">
-				<?php esc_html_e( 'Optional JSON-LD in your site\'s <head> so search engines can understand your business data.', 'ai-layer' ); ?>
-			</p>
-			<?php if ( $schema_enabled ) : ?>
-				<p class="wpail-overview__schema-status">
+			<p class="wpail-overview__meta">
+				<?php esc_html_e( 'Schema.org JSON-LD:', 'ai-layer' ); ?>
+				<?php if ( $schema_enabled ) : ?>
 					<span class="wpail-status wpail-status--on"><?php esc_html_e( 'On', 'ai-layer' ); ?></span>
-					<?php esc_html_e( 'JSON-LD is active. Change the schema type in', 'ai-layer' ); ?>
-					<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_settings' ) ); ?>"><?php esc_html_e( 'Settings', 'ai-layer' ); ?></a>.
-				</p>
-			<?php else : ?>
-				<p class="wpail-overview__schema-status">
+				<?php else : ?>
 					<span class="wpail-status wpail-status--off"><?php esc_html_e( 'Off', 'ai-layer' ); ?></span>
-					<?php esc_html_e( 'Turn it on in', 'ai-layer' ); ?>
-					<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_settings' ) ); ?>"><?php esc_html_e( 'Settings', 'ai-layer' ); ?></a>
-					<?php esc_html_e( 'when you want rich-result markup in your HTML.', 'ai-layer' ); ?>
-				</p>
-			<?php endif; ?>
+				<?php endif; ?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_settings' ) ); ?>"><?php esc_html_e( 'Settings', 'ai-layer' ); ?></a>
+			</p>
+
+			</div><!-- .wpail-overview__main -->
+
+			<aside class="wpail-overview__aside" aria-label="<?php esc_attr_e( 'Discovery status', 'ai-layer' ); ?>">
+				<?php OverviewDiscoveryPanel::render(); ?>
+			</aside>
+
+			</div><!-- .wpail-overview__layout -->
 
 		</div>
-		<?php
-	}
-
-	private static function render_discovery_health(): void {
-		$llms_on          = (bool) LLMsTxtSettings::get( 'enabled', false );
-		$aitxt_on         = (bool) AiTxtSettings::get( 'enabled', false );
-		$discovery_mode   = (string) SettingsPage::get( SettingsPage::SETTING_AI_DISCOVERY_MODE, SettingsPage::AI_DISCOVERY_WELL_KNOWN );
-		$well_known_on    = SettingsPage::AI_DISCOVERY_WELL_KNOWN === $discovery_mode;
-		$conflicts        = ( new ConflictDetector() )->get_conflicts();
-		$has_conflicts    = ! empty( $conflicts );
-		$manifest_url     = rest_url( WPAIL_REST_NS . '/manifest' );
-		$well_known_url   = home_url( '/.well-known/ai-layer' );
-		?>
-		<h2><?php esc_html_e( 'AI discovery', 'ai-layer' ); ?></h2>
-		<div class="wpail-wizard__file-status" style="margin-bottom:24px;">
-			<div class="wpail-wizard__file-status-item">
-				<strong><?php esc_html_e( 'Manifest', 'ai-layer' ); ?></strong>
-				<span class="wpail-wizard__file-status-badge is-on"><?php esc_html_e( 'Active', 'ai-layer' ); ?></span>
-				<a href="<?php echo esc_url( $manifest_url ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View', 'ai-layer' ); ?></a>
-			</div>
-			<div class="wpail-wizard__file-status-item">
-				<strong><?php esc_html_e( 'Well-known', 'ai-layer' ); ?></strong>
-				<span class="wpail-wizard__file-status-badge <?php echo $well_known_on ? 'is-on' : 'is-off'; ?>">
-					<?php echo esc_html( $well_known_on ? __( 'Active', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-				</span>
-				<?php if ( $well_known_on ) : ?>
-					<a href="<?php echo esc_url( $well_known_url ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View', 'ai-layer' ); ?></a>
-				<?php endif; ?>
-			</div>
-			<div class="wpail-wizard__file-status-item">
-				<strong><?php esc_html_e( 'Knowledge page', 'ai-layer' ); ?></strong>
-				<span class="wpail-wizard__file-status-badge <?php echo KnowledgePage::is_enabled() ? 'is-on' : 'is-off'; ?>">
-					<?php echo esc_html( KnowledgePage::is_enabled() ? __( 'Active', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-				</span>
-				<?php if ( KnowledgePage::is_enabled() ) : ?>
-					<a href="<?php echo esc_url( KnowledgePage::html_url() ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View', 'ai-layer' ); ?></a>
-					<?php if ( KnowledgePage::is_noindex() ) : ?>
-						<span class="wpail-wizard__file-status-badge is-off"><?php esc_html_e( 'Noindex', 'ai-layer' ); ?></span>
-					<?php endif; ?>
-				<?php endif; ?>
-			</div>
-			<div class="wpail-wizard__file-status-item">
-				<strong>llms.txt</strong>
-				<span class="wpail-wizard__file-status-badge <?php echo $llms_on ? 'is-on' : 'is-off'; ?>">
-					<?php echo esc_html( $llms_on ? __( 'Enabled', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-				</span>
-				<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_llmstxt' ) ); ?>"><?php esc_html_e( 'Configure', 'ai-layer' ); ?></a>
-			</div>
-			<div class="wpail-wizard__file-status-item">
-				<strong>AI.txt</strong>
-				<span class="wpail-wizard__file-status-badge <?php echo $aitxt_on ? 'is-on' : 'is-off'; ?>">
-					<?php echo esc_html( $aitxt_on ? __( 'Enabled', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-				</span>
-				<a href="<?php echo esc_url( admin_url( 'admin.php?page=wpail_aitxt' ) ); ?>"><?php esc_html_e( 'Configure', 'ai-layer' ); ?></a>
-			</div>
-			<?php
-			$nlweb_on   = \WPAIL\Discovery\Nlweb\NlwebAskController::is_enabled();
-			$mcp_public = SettingsPage::is_mcp_public_tools_enabled();
-			$ard_on     = SettingsPage::is_mcp_ard_enabled() && $mcp_public;
-			$skills_on  = \WPAIL\Discovery\AgentSkills\AgentSkillsController::is_enabled();
-			$search_on  = \WPAIL\Discovery\Search\AgentSearchSettings::is_endpoint_enabled();
-			?>
-			<?php
-			$search_status = \WPAIL\Discovery\Search\SearchEndpointStatus::get();
-			$search_try_url = $search_on
-				? add_query_arg(
-					'q',
-					'what services do you offer',
-					\WPAIL\Discovery\Search\AgentSearchSettings::advertised_search_url()
-				)
-				: '';
-			?>
-			<div class="wpail-wizard__file-status-item">
-				<strong><?php esc_html_e( 'Agent search', 'ai-layer' ); ?></strong>
-				<span class="wpail-wizard__file-status-badge <?php echo $search_on ? 'is-on' : 'is-off'; ?>">
-					<?php echo esc_html( $search_on ? __( 'Active', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-				</span>
-				<?php if ( $search_on && $search_status['external_clash'] ) : ?>
-					<span class="wpail-wizard__file-status-badge is-off"><?php esc_html_e( 'Clash — REST mirror', 'ai-layer' ); ?></span>
-				<?php elseif ( $search_on && $search_status['plain_permalinks'] ) : ?>
-					<span class="wpail-wizard__file-status-badge is-off"><?php esc_html_e( 'REST mirror only', 'ai-layer' ); ?></span>
-				<?php endif; ?>
-				<?php if ( $search_on && '' !== $search_try_url ) : ?>
-					<a href="<?php echo esc_url( $search_try_url ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Try', 'ai-layer' ); ?></a>
-				<?php endif; ?>
-			</div>
-			<div class="wpail-wizard__file-status-item">
-				<strong><?php esc_html_e( 'NLWeb /ask', 'ai-layer' ); ?></strong>
-				<span class="wpail-wizard__file-status-badge <?php echo $nlweb_on ? 'is-on' : 'is-off'; ?>">
-					<?php echo esc_html( $nlweb_on ? __( 'Active', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-				</span>
-				<?php if ( $nlweb_on ) : ?>
-					<a href="<?php echo esc_url( \WPAIL\Discovery\Nlweb\NlwebAskController::ask_url() ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View', 'ai-layer' ); ?></a>
-				<?php endif; ?>
-			</div>
-			<div class="wpail-wizard__file-status-item">
-				<strong><?php esc_html_e( 'MCP ARD', 'ai-layer' ); ?></strong>
-				<span class="wpail-wizard__file-status-badge <?php echo $ard_on && $mcp_public ? 'is-on' : 'is-off'; ?>">
-					<?php echo esc_html( $ard_on && $mcp_public ? __( 'Active', 'ai-layer' ) : __( 'Off', 'ai-layer' ) ); ?>
-				</span>
-				<?php if ( $ard_on && $mcp_public ) : ?>
-					<a href="<?php echo esc_url( home_url( '/.well-known/ard.json' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View', 'ai-layer' ); ?></a>
-				<?php endif; ?>
-			</div>
-			<div class="wpail-wizard__file-status-item">
-				<strong><?php esc_html_e( 'Agent skills', 'ai-layer' ); ?></strong>
-				<span class="wpail-wizard__file-status-badge <?php echo $skills_on ? 'is-on' : 'is-off'; ?>">
-					<?php echo esc_html( $skills_on ? __( 'Active', 'ai-layer' ) : __( 'Disabled', 'ai-layer' ) ); ?>
-				</span>
-				<?php if ( $skills_on ) : ?>
-					<a href="<?php echo esc_url( home_url( '/.well-known/agent-skills/index.json' ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'View', 'ai-layer' ); ?></a>
-				<?php endif; ?>
-			</div>
-		</div>
-		<?php if ( $has_conflicts ) : ?>
-			<div class="notice notice-warning inline" style="margin-bottom:24px;">
-				<?php foreach ( $conflicts as $conflict ) : ?>
-					<p><?php echo wp_kses_post( $conflict['message'] ); ?></p>
-				<?php endforeach; ?>
-			</div>
-		<?php endif; ?>
 		<?php
 	}
 

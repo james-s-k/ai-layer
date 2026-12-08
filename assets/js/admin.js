@@ -357,6 +357,54 @@
             buildPreview();
         }
 
+        // Setup Wizard — discovery choice cards.
+        var discoveryRoot = document.querySelector( '[data-wpail-discovery-wizard]' );
+        if ( discoveryRoot ) {
+            var syncChoice = function ( input ) {
+                var choice = input.closest( '.wpail-wizard__discovery-choice' );
+                if ( choice ) {
+                    choice.classList.toggle( 'is-selected', input.checked );
+                }
+            };
+
+            discoveryRoot.querySelectorAll( '.wpail-wizard__discovery-choice-input' ).forEach( function ( input ) {
+                input.addEventListener( 'change', function () {
+                    syncChoice( input );
+                } );
+                syncChoice( input );
+            } );
+
+            var knowledgeInput = discoveryRoot.querySelector(
+                'input[name="knowledge_page_enabled"]'
+            );
+            var noindexInput = discoveryRoot.querySelector( '[data-wpail-knowledge-noindex]' );
+            if ( knowledgeInput && noindexInput ) {
+                var syncNoindex = function () {
+                    noindexInput.disabled = ! knowledgeInput.checked;
+                };
+                knowledgeInput.addEventListener( 'change', syncNoindex );
+                syncNoindex();
+            }
+        }
+
+        // Setup Wizard — AI model highlights matching provider.
+        var aiModelSelect = document.getElementById( 'wpail_wizard_ai_model' );
+        if ( aiModelSelect ) {
+            var aiProviders = document.querySelectorAll( '[data-wpail-ai-provider]' );
+            var syncAiProviderHighlight = function () {
+                var option = aiModelSelect.options[ aiModelSelect.selectedIndex ];
+                var provider = option ? option.getAttribute( 'data-provider' ) : '';
+                aiProviders.forEach( function ( el ) {
+                    el.classList.toggle(
+                        'is-for-model',
+                        el.getAttribute( 'data-wpail-ai-provider' ) === provider
+                    );
+                } );
+            };
+            aiModelSelect.addEventListener( 'change', syncAiProviderHighlight );
+            syncAiProviderHighlight();
+        }
+
     } );
 
 } )();
