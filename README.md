@@ -4,6 +4,8 @@ AI Layer transforms your WordPress site from a collection of pages into a struct
 
 Explainer landing page: https://ai-layer.org/
 
+**Product & release context (for website copy):** [docs/product-log.md](docs/product-log.md) — what changed and why; index in [docs/README.md](docs/README.md).
+
 ---
 
 ## In Simple Terms

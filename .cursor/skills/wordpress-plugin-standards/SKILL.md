@@ -40,6 +40,7 @@ description: Applies WordPress plugin architecture, security, database, REST API
 
 - Align with [WordPress PHP/JavaScript coding standards](https://developer.wordpress.org/coding-standards/) as project tooling allows.
 - Keep `readme.txt` (changelog, FAQs, Requires at least/Tested up to) in sync with releases.
+- After user-visible or positioning changes, append **why** and scope to `docs/product-log.md` (see `docs/README.md`); use *Unreleased* until a version ships.
 - Keep plugin header in the main file accurate (Version, Text Domain, Domain Path).
 - Minimize dependencies; prefer Composer dev tooling over shipping heavy runtime libs without need.
 
