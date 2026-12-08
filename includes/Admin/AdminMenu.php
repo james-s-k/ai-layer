@@ -58,7 +58,7 @@ class AdminMenu {
 			[ BusinessProfilePage::class, 'render' ]
 		);
 
-		// Setup Wizard sub-menu.
+		// Setup Wizard (after profile — matches wizard step order).
 		add_submenu_page(
 			'wpail_dashboard',
 			__( 'Setup Wizard',         'ai-layer' ),
@@ -156,8 +156,8 @@ class AdminMenu {
 
 	/**
 	 * CPT sub-menus register on admin_menu before our add_menus callback, so they
-	 * appear above Overview and Business Profile. Force order:
-	 * Overview → Wizard → Profile → middle (CPTs, Answers) → Settings → llms.txt → AI.txt
+	 * appear above Overview. Force order:
+	 * Overview → Profile → Wizard → AI Import → Settings → entities → llms.txt → ai.txt → Analytics → Help
 	 */
 	public function order_wpail_submenu(): void {
 		global $submenu;
@@ -166,17 +166,16 @@ class AdminMenu {
 			return;
 		}
 
-		$overview   = [];
-		$analytics  = [];
-		$profile    = [];
-		$wizard     = [];
-		$aiimport   = [];
-		$middle     = [];
-		$settings   = [];
-		$llmstxt    = [];
-		$aitxt      = [];
-		$answertest = [];
-		$help       = [];
+		$overview  = [];
+		$analytics = [];
+		$profile   = [];
+		$wizard    = [];
+		$aiimport  = [];
+		$middle    = [];
+		$settings  = [];
+		$llmstxt   = [];
+		$aitxt     = [];
+		$help      = [];
 
 		foreach ( $submenu['wpail_dashboard'] as $item ) {
 			if ( ! isset( $item[2] ) ) {
@@ -199,8 +198,6 @@ class AdminMenu {
 				$llmstxt[] = $item;
 			} elseif ( 'wpail_aitxt' === $item[2] ) {
 				$aitxt[] = $item;
-			} elseif ( 'wpail_answer_test' === $item[2] ) {
-				$answertest[] = $item;
 			} elseif ( 'wpail_help' === $item[2] ) {
 				$help[] = $item;
 			} else {
@@ -212,7 +209,55 @@ class AdminMenu {
 			return;
 		}
 
-		$submenu['wpail_dashboard'] = array_merge( $overview, $wizard, $profile, $aiimport, $middle, $settings, $llmstxt, $aitxt, $analytics, $answertest, $help );
+		$middle = self::sort_wpail_entity_submenu( $middle );
+
+		$submenu['wpail_dashboard'] = array_merge(
+			$overview,
+			$profile,
+			$wizard,
+			$aiimport,
+			$settings,
+			$middle,
+			$llmstxt,
+			$aitxt,
+			$analytics,
+			$help
+		);
+	}
+
+	/**
+	 * Order entity CPTs and related tools (matches wizard checklist).
+	 *
+	 * @param list<array<int, string>> $items Submenu rows.
+	 * @return list<array<int, string>>
+	 */
+	private static function sort_wpail_entity_submenu( array $items ): array {
+		$order = [
+			'edit.php?post_type=wpail_service'  => 10,
+			'edit.php?post_type=wpail_faq'      => 20,
+			'edit.php?post_type=wpail_proof'    => 30,
+			'edit.php?post_type=wpail_action'   => 40,
+			'edit.php?post_type=wpail_location' => 50,
+			'edit.php?post_type=wpail_answer'   => 60,
+			'wpail_answers_upgrade'             => 60,
+			'wpail_answer_test'                 => 70,
+		];
+
+		usort(
+			$items,
+			static function ( array $a, array $b ) use ( $order ): int {
+				$slug_a = (string) ( $a[2] ?? '' );
+				$slug_b = (string) ( $b[2] ?? '' );
+				$rank_a = $order[ $slug_a ] ?? 500;
+				$rank_b = $order[ $slug_b ] ?? 500;
+				if ( $rank_a === $rank_b ) {
+					return strcmp( $slug_a, $slug_b );
+				}
+				return $rank_a <=> $rank_b;
+			}
+		);
+
+		return $items;
 	}
 
 	/**
