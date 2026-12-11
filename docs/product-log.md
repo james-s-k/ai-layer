@@ -50,10 +50,10 @@ Chronological record of **what changed and why**—for release notes, Help/Docs,
   Aligned order: routing → files (readme links) → published pages → signals → agent surfaces → experimental. **Why:** match mental model “URL → broadcast → agents.”
 
 - **`Added` — Discovery endpoint Site Health bundle**  
-  New test **AI Layer discovery endpoints** (manifest, llms.txt, well-known, knowledge when enabled + llms config conflicts). **Why:** AJ-style “prove it over HTTP” for *our* URLs only—no 34-check scanner. See [discovery-health-checks.md](discovery-health-checks.md).
+  New test **AI Layer discovery endpoints** (manifest, llms.txt, well-known, knowledge when enabled + llms config conflicts). **Why:** lightweight “prove it over HTTP” for *our* URLs only—not a full-site scanner. See [discovery-health-checks.md](discovery-health-checks.md).
 
 - **`Added` — docs/discovery-health-checks.md**  
-  Policy for what we check vs what we deliberately skip (post Markdown, bot matrix, ora score). **Why:** website and future features stay scoped to structured-knowledge product.
+  Policy for what we check vs what we deliberately skip (post Markdown, bot matrix, third-party readiness scores). **Why:** website and future features stay scoped to structured-knowledge product.
 
 ---
 

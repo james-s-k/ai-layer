@@ -1,7 +1,7 @@
 # Discovery health checks
 
-**Should we add “agent readiness” checks like AJ Agent Crawl Optimizer?**  
-**Yes — but only for AI Layer’s own surfaces**, not a 34-check clone of Cloudflare / ora.ai.
+**Should we add full-site “agent readiness” scanners?**  
+**No** — only **lightweight HTTP checks for AI Layer’s own surfaces**, not a scores-and-ladders AEO product.
 
 AI Layer is not an AEO scanner for every post, Markdown page, or generic WP REST route. Checks should answer: **“Can agents reach *our* manifest, knowledge, llms.txt, well-known, search, and ask endpoints?”**
 
@@ -39,7 +39,7 @@ This steals the *trust UX* (prove endpoints respond) without competing on post-l
 - Per-post “summary for agents” lint (use **entities + Answers** instead).  
 - Full WP REST OpenAPI crawl (our OpenAPI is **ai-layer/v1** only).  
 - IndexNow, DNS-AID, commerce protocol bonuses.  
-- Hosted ora.ai cross-check (optional marketing idea only).
+- Hosted third-party readiness cross-checks (out of scope).
 
 ## Future candidates (if needed)
 
